@@ -70,6 +70,10 @@ servers do not. Without `JAVA_OPTS` they use the launcher's default JVM options 
 up to 4 GB on 26.4). `scripts/with-headless-display.sh <command>` runs either one on a private Xvnc display with
 software OpenGL, for machines without a screen.
 
+On NixOS, start either script through `nix-shell --run run/client/graalmc/run-client.sh` (`shell.nix` puts OpenGL,
+Vulkan, X11/Wayland, audio and udev libraries on `LD_LIBRARY_PATH`; without it LWJGL finds no OpenGL and the game
+crashes with "There is no OpenGL context management API available").
+
 Status: the bake runs the same steps as for a server, but no baked client has been started yet.
 
 ## Measurements
