@@ -1,0 +1,223 @@
+# GraalMC
+
+Ahead-of-time processing for modded Minecraft. The first piece, the **mixin baker**, takes a Fabric dedicated
+server install and applies every class transformation Fabric would apply at runtime. That means entrypoint
+patches, class tweakers / access wideners, `@Environment` stripping and Mixin. The result is a launch setup that
+runs the game from a plain class path, with **no Knot class loader and no runtime Mixin**.
+
+That is useful by itself (faster startup), and it is the prerequisite for the next steps: the JDK's AOT cache
+(Project Leyden) and GraalVM `native-image`, both of which need classes on the application class path in their
+final form. `graalmc native` (experimental) compiles a baked server into a native executable.
+
+Status: early scaffold. Dedicated servers are tested with Fabric Loader 0.20.1 on:
+
+- Minecraft 26.4 (unobfuscated) with Fabric API, Lithium, FerriteCore, Krypton and ServerCore;
+- Minecraft 1.21.1 (obfuscated; Fabric remaps it to intermediary) with Fabric API and
+  [Sable](https://modrinth.com/mod/sable), a mixin-heavy physics mod with a native (Rust) physics engine.
+
+## Quick start
+
+Needs JDK 25 for Minecraft 26.x (JDK 21 for 1.20.5–1.21.x), `curl` and `jq`.
+
+```sh
+./gradlew jar
+scripts/setup-test-server.sh run/server          # Fabric server + test mods (does not accept the EULA)
+java -jar build/libs/graalmc.jar bake --server-dir run/server
+run/server/graalmc/run-server.sh                 # the baked server
+
+GRAALMC_AOT=record run/server/graalmc/run-server.sh   # training run, writes a JDK AOT cache on exit
+GRAALMC_AOT=use run/server/graalmc/run-server.sh      # start with the cache
+
+scripts/bench-server.sh run/server 5 3000        # Knot vs baked vs baked + AOT cache (needs eula=true)
+```
+
+The server stops at the EULA check until you set `eula=true` in `run/server/eula.txt` yourself. By then Fabric
+has loaded every mod, run their initializers and bootstrapped the game, so it already makes a useful smoke test.
+
+`bench-server.sh` builds a fixed benchmark world once (256 force-loaded chunks with 128 villagers and 128 cows),
+then for each mode measures the time to the server's "Done" line and `/tick sprint` throughput after a warm-up
+sprint, starting every run from a fresh copy of that world. Mod-specific workloads are files of console commands;
+for Sable on 1.21.1:
+
+```sh
+GRAALMC_TEST_MODS="fabric-api sable" scripts/setup-test-server.sh run/server-1.21.1 1.21.1
+java -jar build/libs/graalmc.jar bake --server-dir run/server-1.21.1
+BENCH_TEMPLATE_COMMANDS=scripts/bench-workloads/sable-template.commands \
+BENCH_RUN_COMMANDS=scripts/bench-workloads/sable-run.commands \
+  scripts/bench-server.sh run/server-1.21.1 5 600
+```
+
+### Client (experimental, not verified yet)
+
+`bake --client-dir` bakes a Fabric client in the Minecraft launcher's directory layout (`versions/`, `libraries/`,
+`assets/`), such as `.minecraft` after the Fabric installer's client install. It resolves the version file the way
+the launcher does on your OS (inherited versions, library rules, JVM and game arguments) and writes
+`run-client.sh` for the baked client plus `run-client-knot.sh`, the same client on Knot, for comparison.
+
+```sh
+./gradlew jar
+scripts/setup-test-client.sh run/client 26.4 0.20.1   # vanilla client, libraries, assets (~600 MB), Fabric, 8 mods
+java -jar build/libs/graalmc.jar bake --client-dir run/client
+run/client/graalmc/run-client-knot.sh                 # normal Fabric, for comparison
+run/client/graalmc/run-client.sh                      # the baked client
+run/client/graalmc/run-client.sh --quickPlaySingleplayer "New World"   # extra game arguments are appended
+```
+
+Test mods: Fabric API, Sodium, Lithium, FerriteCore, Iris, ImmediatelyFast, EntityCulling and Mod Menu
+(`GRAALMC_TEST_MODS` overrides them). Both scripts launch **offline**, as a player named `Player` (`bake
+--username` changes it) with a dummy access token, as mod development environments do: singleplayer works, online
+servers do not. Without `JAVA_OPTS` they use the launcher's default JVM options for the version (ZGC, 25% of RAM
+up to 4 GB on 26.4). `scripts/with-headless-display.sh <command>` runs either one on a private Xvnc display with
+software OpenGL, for machines without a screen.
+
+Status: the bake runs the same steps as for a server, but no baked client has been started yet.
+
+## Measurements
+
+One machine (18-core Xeon W-2195), OpenJDK 25.0.5, `-Xms4G -Xmx4G`, medians of 5 runs per mode from
+`scripts/bench-server.sh`. "Done" is wall time from JVM start to the server's "Done" line; tick time is a
+`/tick sprint` after an equal warm-up sprint.
+
+Minecraft 26.4, Fabric API + Lithium + FerriteCore + Krypton + ServerCore, 256 force-loaded chunks with 293 entities,
+3000-tick sprints:
+
+| Mode | JVM start → "Done" | ms/tick |
+|---|---|---|
+| Fabric (Knot) | 11.09 s | 2.25 |
+| Baked | 8.48 s (−24%) | 2.30 |
+| Baked + JDK AOT cache | 6.86 s (−38%) | 2.30 |
+| Native executable (GraalVM CE 25.6.5.1, Serial GC) | 3.37 s (−70%) | 4.17 |
+
+The native executable starts three times faster but ticks 1.85× slower (4.05–4.30 ms in every run, against
+2.13–2.38 ms for the JVM modes). Only a small part of that is the Serial GC: in a 3000-tick sprint it paused 5
+times for 826 ms in all (about 7% of the time, ~150 ms per pause, which a player would notice as a hitch). The rest
+is code quality: HotSpot's JIT optimizes with profiles of the running game, which ahead-of-time compilation in
+GraalVM Community Edition does not have. That makes the native build a fit for fast restarts and small servers,
+not yet for throughput.
+
+Minecraft 1.21.1, Fabric API + [Sable](https://modrinth.com/mod/sable) (52 mods with its embedded libraries), four
+saved 48-block jenga towers plus a 216-body grid dropped right before each sprint (408 physics bodies),
+600-tick sprints (`scripts/bench-workloads/sable-*.commands`):
+
+| Mode | JVM start → "Done" | ms/tick |
+|---|---|---|
+| Fabric (Knot) | 10.01 s | 47.97 |
+| Baked | 8.15 s (−19%) | 48.26 |
+| Baked + JDK AOT cache | 6.73 s (−33%) | 47.81 |
+| Native executable (GraalVM CE 25.6.5.1, Serial GC) | 3.50 s (−65%) | 64.02 |
+
+The native executable ticks 1.33× slower here (59.6–65.1 ms), less than on 26.4 because much of the tick is Sable's
+physics engine, which is native code either way.
+
+Tick times of the three JVM modes are within run-to-run noise in both setups (2.13–2.38 ms on 26.4; 47.4–49.3 ms
+with Sable; an earlier Sable run landed either near 45 or near 48.4 ms in every mode): the bytecode is the same, so
+the JIT produces the same code. The gain is startup. The JDK's AOT cache barely helps Knot (7.7 s → 7.1 s to the EULA check in an
+earlier test), because classes from custom class loaders are not cached; baking moves them to the application
+class loader, where the cache applies.
+
+## How it works
+
+`graalmc bake` starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
+directory) with `graalmc.baker.BakerMain` as the main class:
+
+1. **Initialize Knot without launching the game** (`KnotSession`): Fabric locates the game, resolves mods, loads
+   class tweakers and bootstraps Mixin exactly as for a real launch. Mods' `preLaunch` entrypoints run here.
+2. **Enumerate** every class in Knot's code sources, in Knot's lookup order (`ClassUniverse`).
+3. **Transform** each class through Knot's own pipeline: `getClassByteArray(name, true)` (Fabric transforms),
+   then the Mixin transformer (`Baker`). Classes whose bytes changed go into the overlay. Any Mixin failure fails
+   the bake, because Mixin can silently stop transforming after an error.
+4. **Close over references** from Mixin output: Mixin's on-demand synthetic classes are generated, and classes
+   that mixin tooling defined while applying mixins (MixinExtras' `LocalRef` implementations) are taken from a
+   Java agent that records class definitions in the bake JVM (`DefinedClassRecorder`). Anything still missing is
+   reported.
+5. **Write the output** (`BakeOutput`), in `<server>/graalmc/` by default:
+   - `overlay.jar`: changed and generated classes; first on the class path, so they shadow the originals
+   - `unsigned/`: unsigned copies of every signed jar on Knot's class path. The JVM rejects a package whose
+     classes have different signers; Knot never passes certificates, but on a flat class path the unsigned overlay
+     would meet Mojang's signed server jar, and on 1.21.1 Fabric API's signed modules split packages between
+     themselves. Signed packages that remain (Fabric Loader's own jars) are checked and reported.
+   - `server.args`, `run-server.sh`: the flat class path and launch script
+   - `bake.properties`: the mod set that was baked; `bake-report.txt`: counts, warnings, failures
+
+At runtime, `graalmc.runtime.BakedLauncher` replaces Knot as Fabric's `FabricLauncher`. It follows `Knot.init`
+minus the class loader, transformers and Mixin bootstrap, so Fabric Loader still discovers mods, runs entrypoints
+and serves its API. It refuses to start if the mod set differs from the bake, or if the bake was incomplete.
+
+Fabric Loader and Mixin internals are only touched in `KnotSession` and `BakedLauncher`; that is where loader
+updates will need attention.
+
+## Native executable (experimental)
+
+A baked server is plain classes on a flat class path, which is what GraalVM `native-image` needs: it cannot follow
+a custom class loader such as Knot. Tested on both setups above (26.4, and 1.21.1 with Sable, whose Rust physics
+engine runs through JNI) with GraalVM Community 25.6.5.1.
+
+```sh
+# 1. Training run: the baked server under GraalVM's tracing agent, which records the reflection, resource, JNI
+#    and foreign-function use native-image cannot see on its own (merged into graalmc/native/agent-config).
+scripts/native-trace.sh run/server /path/to/graalvm        # scripted: starts, exercises from the console, stops
+#    or by hand (join it, play, then 'stop'):
+GRAALMC_TRACE=1 JAVA=/path/to/graalvm/bin/java run/server/graalmc/run-server.sh
+
+# 2. Build (about 2.5 minutes and 19 GB of RAM at peak on an 18-core machine; a 120 MB executable).
+java -jar build/libs/graalmc.jar native --server-dir run/server --graalvm /path/to/graalvm
+
+# 3. Run. Mod jars and the game jar stay in use: Fabric Loader reads metadata and resources from them.
+run/server/graalmc/run-native.sh
+```
+
+What it takes, beyond the tracing agent's metadata (`graalmc.nativeimage`, `graalmc native`):
+
+- **Code sources.** Fabric Loader identifies jars by asking a class's protection domain or a resource URL where it
+  came from. In an image the answer is the executable, or nothing. Substitutions of `UrlUtil.getCodeSource` and
+  `ManifestUtil.readManifest(Class)` look the name up on the class path the image was built from, which the run
+  script passes as `-Dgraalmc.classPath`. The launcher also sets `java.home` (Fabric registers the runtime as the
+  `java` mod at that path).
+- **Fabric API's event invokers.** Fabric API for 26.x generates a class per event (loop invokers, then unrolled
+  ones with listeners as JIT constants) and loads them as hidden classes; an image cannot define classes. A
+  `Proxy`-based loop invoker reproduces the generated code's combinations, pass values and exception handling
+  (`NativeLoopInvoker`, unit-tested against those semantics), and events get plain `ArrayBackedEvent`s. Listener
+  interfaces are found at build time from `Event<...>` generic signatures on the class path (148 on this setup).
+- **`MethodHandleProxies`**, which Fabric Loader uses for method reference entrypoints (`"a.B::init"`), also
+  defines hidden classes since JDK 22; it gets a `Proxy`-based implementation, with proxies registered for
+  Fabric's entrypoint interfaces.
+- **Game data**: every `data/` and `assets/` file of the game jar is embedded by exact name, because Minecraft
+  opens its built-in data pack as a file system and walks it (`data/**` would also pull in mods' data).
+- **Log4j 2.22** (Minecraft 1.21.x) creates a lambda class at run time to call `ServiceLoader`, and without it
+  finds no logging backend; it loads services directly instead (newer Log4j does not do this).
+- **JFR**: images are built with `--enable-monitoring=jfr`, because 1.21.x registers a Flight Recorder event
+  while loading the world (and Minecraft's `/jfr` needs it anyway).
+- **Build fixes**: Netty is initialized at run time (one Netty jar asks for all of it at build time, which captures
+  Log4j loggers in the image), and JOML is built from a copy without its Java 1.2 `package-info` classes, which
+  the JVM refuses to define and which abort the build.
+
+Limits: Community Edition has only the Serial GC; anything a training run did not exercise (reflection, resources,
+a mod's custom entrypoint written as a method reference) fails at run time, so train with real play; mods that
+generate classes at run time beyond the two cases above will not work; every mod change needs a new bake,
+training run and build.
+
+## Known gaps
+
+- **Clients are untested.** `bake --client-dir` exists (see Quick start), but no baked client has been started yet.
+- **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
+  (`setAllowedPrefixes` / `setValidParentClassPath` are no-ops); other-side classes are not blocked at load time
+  (Knot throws for them); a game class duplicated in a loader library resolves to whichever comes first.
+- **Mixin is not initialized at runtime.** Mods that call Mixin APIs after startup (rare) will misbehave.
+- **`preLaunch` entrypoints run during the bake** (as they would on a real launch), so they can have side effects.
+- **Only the mods above have been tried**, and only on the server side.
+- **The JDK AOT cache needs `-XX:-AOTClassLinking`** on the OpenJDK 25.0.5 build used here: with class linking
+  on, the JVM crashed while writing the cache. The run script adds the flag; `GRAALMC_AOT_LINKING=1` removes it.
+
+## Roadmap
+
+1. Harden the baker: world loading and tick benchmarks against Knot, a larger mod corpus, a byte-for-byte
+   comparison with Mixin's runtime output (`-Dmixin.debug.export=true`).
+2. Client support: verify `bake --client-dir`, then measure startup to the title screen and into a world.
+3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and G1 or profile-guided
+   optimization (Oracle GraalVM) versus the Serial GC.
+4. NeoForge, ideally through an upstream hook in FancyModLoader rather than a separate reimplementation.
+
+## Legal
+
+Run it on your own machine against your own copy of the game. Baked output contains Mojang's code and modified
+mod code; do not redistribute it.

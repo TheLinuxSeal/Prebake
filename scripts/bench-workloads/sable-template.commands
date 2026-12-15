@@ -1,0 +1,8 @@
+# Sable (https://modrinth.com/mod/sable) benchmark world: four 16-level jenga towers, 48 physics bodies each.
+# Run once while scripts/bench-server.sh builds the benchmark world, so the towers are saved in it.
+execute positioned 48 0 48 positioned over motion_blocking_no_leaves run sable spawn jenga 16
+execute positioned -48 0 48 positioned over motion_blocking_no_leaves run sable spawn jenga 16
+execute positioned 48 0 -48 positioned over motion_blocking_no_leaves run sable spawn jenga 16
+execute positioned -48 0 -48 positioned over motion_blocking_no_leaves run sable spawn jenga 16
+# Sub-levels live in their own plots; without players nearby they need tickets to keep simulating.
+sable forceload add @e

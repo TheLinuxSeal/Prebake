@@ -1,0 +1,6 @@
+# Sable benchmark, sent right before each measured sprint: drop a 6x6x6 grid of single-block bodies (216) from
+# 25 blocks up, so the sprint covers falling, collisions and settling on top of the saved towers.
+# The first "sable info" shows how many saved sub-levels came back loaded after the restart.
+sable info @e
+execute positioned 0 0 0 positioned over motion_blocking_no_leaves positioned ~ ~25 ~ run sable spawn grid 6
+sable forceload add @e
