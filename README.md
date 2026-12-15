@@ -47,7 +47,7 @@ BENCH_RUN_COMMANDS=scripts/bench-workloads/sable-run.commands \
   scripts/bench-server.sh run/server-1.21.1 5 600
 ```
 
-### Client (experimental, not verified yet)
+### Client (experimental)
 
 `bake --client-dir` bakes a Fabric client in the Minecraft launcher's directory layout (`versions/`, `libraries/`,
 `assets/`), such as `.minecraft` after the Fabric installer's client install. It resolves the version file the way
@@ -74,7 +74,43 @@ On NixOS, start either script through `nix-shell --run run/client/graalmc/run-cl
 Vulkan, X11/Wayland, audio and udev libraries on `LD_LIBRARY_PATH`; without it LWJGL finds no OpenGL and the game
 crashes with "There is no OpenGL context management API available").
 
-Status: the bake runs the same steps as for a server, but no baked client has been started yet.
+Status: a baked 26.4 client with the eight test mods plays normally on an NVIDIA GTX 1080 (Vulkan backend), at the
+same FPS as on Knot. Here it reaches the world on software OpenGL with `SDL_VIDEO_FORCE_EGL=1` (Xvnc has no
+matching GLX visual for the game, and Minecraft skips CPU Vulkan devices).
+
+#### Client benchmark
+
+`bench-mod/` is a small client mod for measuring. It does nothing unless `GRAALMC_BENCH_WORLD` is set. Then it:
+
+1. Records when Fabric starts running mods, the first frame, and the first title screen (resources loaded), all from
+   process start.
+2. Copies that world (a folder name in `saves/`) to `saves/graalmc-bench-copy` and opens the copy. Every run starts
+   from the same saved state, with the player where the world was saved, so put the player where you want to measure
+   and save & quit. It times the join until the loading screen closes.
+3. Records every frame time for `GRAALMC_BENCH_SETTLE` seconds (default 20; chunks are still being built) and then
+   `GRAALMC_BENCH_MEASURE` seconds (default 40), standing still.
+4. Appends one JSON line per run to `graalmc-bench/results.jsonl` (startup marks, join time, average FPS,
+   frame-time percentiles and GC counts for both windows, settings) and writes the frame times to
+   `graalmc-bench/frames/*.csv`, then quits.
+
+For the run it turns off the frame limit, VSync, pause on lost focus and the 30 FPS cap the game applies after a
+minute without input, and puts the options back before quitting (`GRAALMC_BENCH_UNCAP=0` keeps the frame limit and
+VSync). It uses one mixin, a call at the start of each frame, so it is baked like any other mod.
+
+`scripts/bench-client.sh` runs it on Knot, baked, and baked with a JDK AOT cache (recorded in one training run
+first), rotating the order each round, and prints medians:
+
+```sh
+./gradlew benchMod -PclientDir=run/client             # builds graalmc-bench.jar into run/client/mods
+java -jar build/libs/graalmc.jar bake --client-dir run/client   # bake again: the mod set changed
+scripts/bench-client.sh run/client "New World" 5      # 5 runs per mode; extra args go to the game,
+                                                      # e.g. --width 1920 --height 1080 (default 854x480)
+scripts/bench-client.sh --summary run/client/graalmc-bench/<time>   # the table again
+```
+
+The mod compiles against the game jar in the client install (26.x is not obfuscated, so it needs no Loom or
+remapping), with a Java 25 compiler that Gradle finds as a toolchain. Leave the computer alone while it runs:
+every run opens a window.
 
 ## Measurements
 
@@ -210,13 +246,15 @@ training run and build.
 
 ## Known gaps
 
-- **Clients are untested.** `bake --client-dir` exists (see Quick start), but no baked client has been started yet.
+- **Clients have been tried with one mod set**, the eight test mods on 26.4, on one machine.
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
   (`setAllowedPrefixes` / `setValidParentClassPath` are no-ops); other-side classes are not blocked at load time
   (Knot throws for them); a game class duplicated in a loader library resolves to whichever comes first.
-- **Mixin is not initialized at runtime.** Mods that call Mixin APIs after startup (rare) will misbehave.
+- **Mixin transforms nothing at runtime.** It is started without configs so mods can call its APIs, and config
+  plugins' setup hooks are repeated, but mods that add mixin configs or ask Mixin to transform classes after
+  startup (rare) will misbehave.
 - **`preLaunch` entrypoints run during the bake** (as they would on a real launch), so they can have side effects.
-- **Only the mods above have been tried**, and only on the server side.
+- **Only the mods above have been tried.**
 - **The JDK AOT cache needs `-XX:-AOTClassLinking`** on the OpenJDK 25.0.5 build used here: with class linking
   on, the JVM crashed while writing the cache. The run script adds the flag; `GRAALMC_AOT_LINKING=1` removes it.
 

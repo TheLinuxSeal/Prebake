@@ -72,3 +72,32 @@ tasks.jar {
 tasks.test {
     useJUnitPlatform()
 }
+
+// The client benchmark mod (bench-mod/, see its README section). Not part of graalmc.jar. It compiles against the
+// game and Fabric Loader of a client install from scripts/setup-test-client.sh; 26.x is not obfuscated, so no
+// remapping is needed. `./gradlew benchMod [-PclientDir=run/client]` puts it in that install's mods folder.
+val benchClientDir = providers.gradleProperty("clientDir").orElse("run/client").map { layout.projectDirectory.dir(it) }
+val benchModSources = sourceSets.create("benchMod") {
+    java.setSrcDirs(listOf("bench-mod/src/main/java"))
+    resources.setSrcDirs(listOf("bench-mod/src/main/resources"))
+}
+
+dependencies {
+    "benchModCompileOnly"(files(benchClientDir.map { dir ->
+        fileTree(dir) { include("libraries/**/*.jar", "versions/*/*.jar") }
+    }))
+}
+
+tasks.named<JavaCompile>("compileBenchModJava") {
+    // Minecraft 26.x class files need a Java 25 compiler to read; the mod itself targets 21 like graalmc.jar.
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    options.compilerArgs.add("-Xlint:-classfile")
+}
+
+tasks.register<Jar>("benchMod") {
+    description = "Builds the client benchmark mod into the mods folder of -PclientDir (default run/client)."
+    group = "build"
+    from(benchModSources.output)
+    archiveFileName = "graalmc-bench.jar"
+    destinationDirectory = benchClientDir.map { it.dir("mods") }
+}

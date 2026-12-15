@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "graalmc-bench",
+  "version": "0.1.0",
+  "name": "GraalMC Bench",
+  "description": "Client benchmark for GraalMC. Does nothing unless GRAALMC_BENCH_WORLD is set; then it opens a fresh copy of that world, records startup, world-join and frame times, and quits.",
+  "environment": "client",
+  "entrypoints": {
+    "preLaunch": ["graalmc.bench.BenchPreLaunch"],
+    "client": ["graalmc.bench.BenchClient"]
+  },
+  "mixins": ["graalmc-bench.mixins.json"],
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~26.4"
+  }
+}
