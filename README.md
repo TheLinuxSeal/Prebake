@@ -155,6 +155,34 @@ the JIT produces the same code. The gain is startup. The JDK's AOT cache barely 
 earlier test), because classes from custom class loaders are not cached; baking moves them to the application
 class loader, where the cache applies.
 
+### Client
+
+Minecraft 26.4 client with the eight test mods, on a second machine: Intel i9-9820X, NVIDIA GTX 1080 (Vulkan
+backend), NixOS, OpenJDK 25.0.5, the launcher's default JVM options (ZGC, 4 GB heap). Render and simulation distance
+32, a 1887×2118 window, FPS uncapped, VSync off. Medians of 5 runs per mode from `scripts/bench-client.sh`
+(see [Client benchmark](#client-benchmark)); "loading" is the first 20 s after joining, "steady" the next 40 s,
+standing still.
+
+| Mode | Process start → title screen | World join | Title + join |
+|---|---|---|---|
+| Fabric (Knot) | 19.08 s | 5.85 s | 24.9 s |
+| Baked | 14.87 s (−22%) | 4.85 s (−17%) | 19.7 s (−21%) |
+| Baked + JDK AOT cache | 12.55 s (−34%) | 3.89 s (−34%) | 16.4 s (−34%) |
+
+The ranges do not overlap: title screen in 17.4–20.9 s on Knot, 13.6–15.1 s baked, 11.5–12.9 s with the AOT cache;
+world join in 5.7–6.5 s, 4.6–5.1 s and 3.7–4.0 s. Joining a world gets faster too, because it loads many classes for
+the first time, and Knot runs each of them through Mixin as it loads.
+
+| Mode | Loading: avg FPS | Loading: p99.5 | Steady: avg FPS | Steady: p50 | Steady: p98 | Steady: p99.5 |
+|---|---|---|---|---|---|---|
+| Fabric (Knot) | 324 | 58 | 490 | 618 | 176 | 128 |
+| Baked | 331 | 59 | 491 | 606 | 185 | 131 |
+| Baked + JDK AOT cache | 330 | 59 | 479 | 601 | 181 | 131 |
+
+Percentiles are frame times shown as FPS (p98 = 1000 / 98th-percentile frame time in ms). Frame rates are the same
+within noise: average FPS of single runs spread over 465–505 in every mode, and no mode had a frame over 50 ms once
+loading was done. As on the server, the game runs the same code once loaded.
+
 ## How it works
 
 `graalmc bake` starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
