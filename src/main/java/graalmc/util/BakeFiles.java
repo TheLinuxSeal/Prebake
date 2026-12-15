@@ -1,5 +1,7 @@
 package graalmc.util;
 
+import java.util.List;
+
 /** Names inside a bake directory that more than one command needs. */
 public final class BakeFiles {
     public static final String SERVER = "server";
@@ -36,6 +38,14 @@ public final class BakeFiles {
     /** The JDK AOT cache the run script records and uses: {@code server.aot} or {@code client.aot}. */
     public static String aotCache(String side) {
         return side + ".aot";
+    }
+
+    /**
+     * The files the run script keeps next to the AOT cache: the stamp of what it was recorded with, and the cache
+     * while the JDK is still writing it. A new bake deletes them along with the cache.
+     */
+    public static List<String> aotCacheFiles(String side) {
+        return List.of(aotCache(side), aotCache(side) + ".stamp", aotCache(side) + ".tmp");
     }
 
     /** Quotes a value for a POSIX shell. */

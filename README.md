@@ -25,11 +25,15 @@ scripts/setup-test-server.sh run/server          # Fabric server + test mods (do
 java -jar build/libs/graalmc.jar bake --server-dir run/server
 run/server/graalmc/run-server.sh                 # the baked server
 
-GRAALMC_AOT=record run/server/graalmc/run-server.sh   # training run, writes a JDK AOT cache on exit
-GRAALMC_AOT=use run/server/graalmc/run-server.sh      # start with the cache
-
 scripts/bench-server.sh run/server 5 3000        # Knot vs baked vs baked + AOT cache (needs eula=true)
 ```
+
+The run scripts use the JDK's AOT cache (JDK 25+) on their own. The first launch after a bake records it: the JDK
+writes it when the game exits, which adds a few seconds to that shutdown (about 13 s for the Create server's
+145 MB cache), and the script then stores it with a stamp of the JDK and `JAVA_OPTS` it was recorded with. Later
+launches use it as long as both are unchanged; otherwise the next launch records a new one, and a new bake deletes
+it. Ctrl+C during a recording launch still stops the game cleanly and keeps the cache. `GRAALMC_AOT=off`,
+`record` or `use` forces a mode.
 
 The server stops at the EULA check until you set `eula=true` in `run/server/eula.txt` yourself. By then Fabric
 has loaded every mod, run their initializers and bootstrapped the game, so it already makes a useful smoke test.

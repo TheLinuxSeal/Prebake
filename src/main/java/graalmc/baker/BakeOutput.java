@@ -101,6 +101,8 @@ final class BakeOutput {
         ClassPathSubstitutes.write(in.outDir(), substitutes);
 
         Files.writeString(in.outDir().resolve(BakeFiles.argsFile(in.side())), ArgFiles.format(jvmArgs(in, overlay, substitutes)), StandardCharsets.UTF_8);
+        // A cache recorded for the previous bake does not match the new class path; the run script records a new one.
+        for (String file : BakeFiles.aotCacheFiles(in.side())) Files.deleteIfExists(in.outDir().resolve(file));
         writeRunScript(in);
         MixinPlugins.write(in.outDir(), in.mixinConfigs());
         in.manifest().write(in.outDir());
@@ -184,8 +186,10 @@ final class BakeOutput {
             lines.add("#   ./" + runScript + " [game args]           start (game args default to \"" + String.join(" ", in.gameArgs()) + "\")");
         }
 
-        lines.add("#   GRAALMC_AOT=record ./" + runScript + "    training run; the JDK writes an AOT cache on exit (JDK 25+)");
-        lines.add("#   GRAALMC_AOT=use ./" + runScript + "       start with that cache");
+        lines.add("#   GRAALMC_AOT=off|record|use ./" + runScript);
+        lines.add("#                                         the JDK AOT cache (JDK 25+). By default (auto) the first launch");
+        lines.add("#                                         after a bake, or after a change of JDK or JAVA_OPTS, records it,");
+        lines.add("#                                         written when the game exits; later launches start faster with it.");
 
         if (!in.client()) {
             lines.add("#   GRAALMC_TRACE=1 JAVA=<graalvm>/bin/java ./" + runScript);
@@ -205,15 +209,45 @@ final class BakeOutput {
         lines.add("bake_dir=" + shellQuote(in.outDir().toString()));
         lines.add("cd " + shellQuote(in.workDir().toString()));
         lines.add("");
+        lines.add("java=${JAVA:-" + shellQuote(in.javaExecutable().toString()) + "}");
+
+        if (in.defaultJavaOpts().isEmpty()) {
+            lines.add("read -ra java_opts <<<\"${JAVA_OPTS:-}\"");
+        } else {
+            lines.add("if [ -n \"${JAVA_OPTS+x}\" ]; then read -ra java_opts <<<\"$JAVA_OPTS\"; else java_opts=("
+                    + quoteAll(in.defaultJavaOpts()) + "); fi");
+        }
+
+        lines.add("");
+        lines.add("# JDK AOT cache. auto: use the cache if it was recorded with this JDK and these options (a new bake deletes");
+        lines.add("# it), else record one in this launch.");
+        lines.add("aot_cache=$bake_dir/" + BakeFiles.aotCache(in.side()));
+        lines.add("aot_mode=${GRAALMC_AOT:-auto}");
+
+        if (!in.client()) {
+            lines.add("# Tracing runs for graalmc native need not record a cache, and may use another JDK.");
+            lines.add("[ \"${GRAALMC_TRACE:-0}\" != 1 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
+        }
+
+        lines.add("aot_key() { # what a recorded cache depends on besides the bake: the JDK and the JVM options");
+        lines.add("  local real");
+        lines.add("  real=$(command -v \"$java\" || printf %s \"$java\")");
+        lines.add("  real=$(realpath \"$real\" 2>/dev/null || printf %s \"$real\")");
+        lines.add("  printf '%s\\n' \"java $real\" \"release $(cksum 2>/dev/null <\"${real%/bin/java}/release\" || true)\" \\");
+        lines.add("    \"options ${java_opts[*]-}\" \"linking ${GRAALMC_AOT_LINKING:-0}\"");
+        lines.add("}");
+        lines.add("if [ \"$aot_mode\" = auto ]; then");
+        lines.add("  if [ -s \"$aot_cache\" ] && [ \"$(cat \"$aot_cache.stamp\" 2>/dev/null || true)\" = \"$(aot_key)\" ]; then aot_mode=use; else aot_mode=record; fi");
+        lines.add("fi");
         lines.add("# -XX:-AOTClassLinking: OpenJDK 25.0.5 crashed (SIGSEGV in AOTClassLinker::write_to_archive) while");
         lines.add("# writing this cache with class linking on. Set GRAALMC_AOT_LINKING=1 to try it on your JDK.");
         lines.add("aot_args=()");
         lines.add("[ \"${GRAALMC_AOT_LINKING:-0}\" = 1 ] || aot_args=(-XX:-AOTClassLinking)");
-        lines.add("case \"${GRAALMC_AOT:-off}\" in");
+        lines.add("case $aot_mode in");
         lines.add("  off) aot_args=() ;;");
-        lines.add("  record) aot_args+=(\"-XX:AOTCacheOutput=$bake_dir/" + BakeFiles.aotCache(in.side()) + "\") ;;");
-        lines.add("  use) aot_args+=(\"-XX:AOTCache=$bake_dir/" + BakeFiles.aotCache(in.side()) + "\") ;;");
-        lines.add("  *) echo \"GRAALMC_AOT must be off, record or use\" >&2; exit 2 ;;");
+        lines.add("  use) aot_args+=(\"-XX:AOTCache=$aot_cache\") ;;");
+        lines.add("  record) rm -f \"$aot_cache\" \"$aot_cache.stamp\" \"$aot_cache.tmp\"; aot_args+=(\"-XX:AOTCacheOutput=$aot_cache.tmp\") ;;");
+        lines.add("  *) echo \"GRAALMC_AOT must be auto, off, record or use\" >&2; exit 2 ;;");
         lines.add("esac");
         lines.add("");
 
@@ -226,18 +260,27 @@ final class BakeOutput {
             lines.add("");
         }
 
-        if (in.defaultJavaOpts().isEmpty()) {
-            lines.add("read -ra java_opts <<<\"${JAVA_OPTS:-}\"");
-        } else {
-            lines.add("if [ -n \"${JAVA_OPTS+x}\" ]; then read -ra java_opts <<<\"$JAVA_OPTS\"; else java_opts=("
-                    + quoteAll(in.defaultJavaOpts()) + "); fi");
-        }
-
-        lines.add("");
-        lines.add("exec \"${JAVA:-" + in.javaExecutable() + "}\" ${java_opts[@]+\"${java_opts[@]}\"} ${aot_args[@]+\"${aot_args[@]}\"} \"@$bake_dir/"
+        lines.add("launch=(\"$java\" ${java_opts[@]+\"${java_opts[@]}\"} ${aot_args[@]+\"${aot_args[@]}\"} \"@$bake_dir/"
                 + BakeFiles.argsFile(in.side()) + "\" "
                 + (in.client() ? "graalmc.runtime.BakedClientMain " + quoteAll(in.gameArgs()) : "graalmc.runtime.BakedServerMain")
-                + " \"$@\"");
+                + " \"$@\")");
+        lines.add("[ \"$aot_mode\" = record ] || exec \"${launch[@]}\"");
+        lines.add("");
+        lines.add("# Recording: the JVM writes the cache when the game exits. Run the game as a child, so the cache can be put in");
+        lines.add("# place and stamped afterwards. Ctrl+C reaches the game as usual; the script waits for it to finish.");
+        lines.add("echo \"[graalmc] Recording a JDK AOT cache in this launch. The JDK writes it when the " + in.side()
+                + " exits, which takes a little longer; later launches start faster with it.\" >&2");
+        lines.add("trap : INT");
+        lines.add("status=0");
+        lines.add("\"${launch[@]}\" || status=$?");
+        lines.add("trap - INT");
+        lines.add("if [ -s \"$aot_cache.tmp\" ]; then");
+        lines.add("  mv -f \"$aot_cache.tmp\" \"$aot_cache\"");
+        lines.add("  aot_key >\"$aot_cache.stamp\"");
+        lines.add("else");
+        lines.add("  echo \"[graalmc] No AOT cache was written (see the JVM's messages above); the next launch tries again.\" >&2");
+        lines.add("fi");
+        lines.add("exit \"$status\"");
 
         Path target = in.outDir().resolve(runScript);
         Files.writeString(target, String.join("\n", lines) + "\n", StandardCharsets.UTF_8);
