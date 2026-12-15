@@ -75,6 +75,7 @@ final class BakeOutput {
             List<String> launchJvmArgs,
             List<String> defaultJavaOpts,
             List<String> gameArgs,
+            boolean runScript,
             long durationMillis) {
 
         String side() {
@@ -101,9 +102,9 @@ final class BakeOutput {
         ClassPathSubstitutes.write(in.outDir(), substitutes);
 
         Files.writeString(in.outDir().resolve(BakeFiles.argsFile(in.side())), ArgFiles.format(jvmArgs(in, overlay, substitutes)), StandardCharsets.UTF_8);
-        // A cache recorded for the previous bake does not match the new class path; the run script records a new one.
-        for (String file : BakeFiles.aotCacheFiles(in.side())) Files.deleteIfExists(in.outDir().resolve(file));
-        writeRunScript(in);
+        // Class data caches made for the previous bake do not match the new class path; launches make new ones.
+        for (String file : BakeFiles.cacheFiles(in.side())) BakeFiles.deleteIfExists(in.outDir().resolve(file));
+        if (in.runScript()) writeRunScript(in);
         MixinPlugins.write(in.outDir(), in.mixinConfigs());
         in.manifest().write(in.outDir());
     }

@@ -1,21 +1,72 @@
 # Prebake
 
-Ahead-of-time processing for modded Minecraft. The first piece, the **mixin baker**, takes a Fabric dedicated
-server install and applies every class transformation Fabric would apply at runtime. That means entrypoint
-patches, class tweakers / access wideners, `@Environment` stripping and Mixin. The result is a launch setup that
-runs the game from a plain class path, with **no Knot class loader and no runtime Mixin**.
+Faster startup for modded Minecraft. Prebake applies every class transformation Fabric would apply at runtime
+ahead of time, once per mod set: entrypoint patches, class tweakers / access wideners, `@Environment` stripping and
+Mixin. The game then runs from a plain class path, with **no Knot class loader and no runtime Mixin**, and the JVM
+can keep the classes it loaded in a class data archive between launches. A Create pack server here reaches "Done"
+in 11.6 s instead of 17 s ([measurements](#measurements)).
 
-That is useful by itself (faster startup), and it is the prerequisite for the next steps: the JDK's AOT cache
-(Project Leyden) and GraalVM `native-image`, both of which need classes on the application class path in their
-final form. `prebake native` (experimental) compiles a baked server into a native executable.
+The simplest way to use it is the [Java agent](#automatic-mode-java-agent): one JVM argument on a Fabric instance or
+server, and Prebake bakes in the background and starts the baked game from then on. `prebake bake` does the same
+by hand and writes run scripts. `prebake native` (experimental) compiles a baked server into a GraalVM native
+executable.
 
-Status: early scaffold. Dedicated servers are tested with Fabric Loader 0.20.1 on:
+Status: early. Dedicated servers are tested with Fabric Loader 0.20.1 on:
 
 - Minecraft 26.4 (unobfuscated) with Fabric API, Lithium, FerriteCore, Krypton and ServerCore;
 - Minecraft 1.21.1 (obfuscated; Fabric remaps it to intermediary) with Fabric API and
   [Sable](https://modrinth.com/mod/sable), a mixin-heavy physics mod with a native (Rust) physics engine.
 
-## Quick start
+## Automatic mode (Java agent)
+
+Build `prebake.jar` (`./gradlew jar`, then copy `build/libs/prebake.jar` somewhere it can stay) and add one JVM
+argument to a Fabric instance or server:
+
+```
+-javaagent:/path/to/prebake.jar
+```
+
+In Prism Launcher: Edit instance → Settings → Java → JVM arguments. In the Minecraft Launcher: Installations →
+Edit → More options → JVM arguments. For a server: `java -javaagent:prebake.jar -jar fabric-server-launch.jar nogui`.
+
+1. **First launch:** Fabric starts as usual. When the game exits, Prebake bakes in the background, in a JVM set up
+   like the launch (13 s for the Create server, 20 s for the 26.4 client here; log in `.prebake/bake.log` in the
+   game directory).
+2. **Next launch:** the agent starts the baked game instead, before Fabric does anything. The JVM saves a class
+   data archive (`-XX:+AutoCreateSharedArchive`, Java 19+) when this game exits, which adds about 10 s to that
+   shutdown.
+3. **Every launch after that:** the baked game with the archive.
+
+Before each launch the agent compares a fingerprint of the launch with the one stored with the bake: prebake.jar,
+the Java runtime, the class path, the mods folder and Fabric's options, with each file's size and modification
+time. On any difference the game starts with Fabric as usual and Prebake bakes again after it exits; the log says
+why (`Since the last bake, mod sodium-fabric-0.9.4.jar changed`). A bake that fails is not retried until
+something changes.
+
+How it takes over: the agent patches Knot's main class (every Fabric launch goes through `KnotClient` or
+`KnotServer`, whatever the launcher's own main class) so that it is called first with the real game arguments. It
+then starts the baked game with the launch's Java, JVM arguments and game arguments. On Linux and macOS with Java
+22+ it replaces the process (`execve`), so the launcher keeps watching the same process. Elsewhere (Windows,
+Java 21) the baked game runs as a child process: the first JVM waits for it and exits with its status, Ctrl+C
+reaches the game as usual, and the game stops if a launcher kills the first JVM. The game arguments reach the baked
+game in an environment variable, which only the same user can read, rather than on its command line: they can
+hold the player's access token, which Prism Launcher deliberately keeps off the command line too.
+
+Options, as JVM arguments next to `-javaagent`: `-Dprebake.enabled=false` (do nothing), `-Dprebake.cache=off` (no
+class data archive), `-Dprebake.relaunch=child` (always a child process), `-Dprebake.dir=DIR` (instead of
+`<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings).
+
+- **Servers on Java 22+** print the JDK's warning about the native call that replaces the process; add
+  `--enable-native-access=ALL-UNNAMED` to silence it (Minecraft's client arguments already include it).
+- **The switch costs one extra JVM start.** That is about 0.1 s normally, but each JVM start took 1.1 s here with
+  the Minecraft Launcher's default JVM options for 26.4 (`-XX:+UseZGC -XX:+AlwaysPreTouch`, and an initial heap of
+  1/64 of RAM: 2 GB on this 128 GB machine), because ZGC commits and touches the initial heap at startup.
+- **Mod configuration files are not part of the fingerprint.** A setting that turns a mod's mixins on or off
+  (Sodium's or Lithium's mixin options, for example) needs a new bake: delete the `.prebake` folder.
+- **Tested on Linux only**, with the servers and the 26.4 client below, launched the way the Minecraft Launcher
+  launches them. Prism Launcher, the Minecraft Launcher itself, Windows and macOS are untried.
+
+## Quick start (by hand)
 
 Needs JDK 25 for Minecraft 26.x (JDK 21 for 1.20.5–1.21.x), `curl` and `jq`.
 
@@ -238,9 +289,40 @@ saves about as many seconds as with the eight test mods (3.6 s to the title scre
 of a longer startup. The AOT cache saves more (8.8 s, against 6.5 s), probably because the pack has more classes to
 load and link (57,699 in the bake, against 51,307).
 
+### Automatic mode
+
+The agent on this machine (Linux, OpenJDK 25.0.5 and 21; servers with `-Xms4G -Xmx4G`; the client headless on
+software rendering, so only its startup counts), one run per line, in launch order:
+
+| Launch | Create server (26.3, Java 25) | Sable server (1.21.1, Java 21) | 26.4 client: title screen / join |
+|---|---|---|---|
+| 1: Fabric, bakes after exit | 16.89 s | 10.12 s | 13.32 s / 6.91 s |
+| 2: baked, saves the archive at exit | 18.19 s | 9.63 s | 14.40 s / 7.17 s |
+| 3: baked + archive | 11.60 s | 6.45 s | 9.39 s / 5.66 s |
+| 4: baked + archive | 11.95 s | 6.56 s | 9.35 s / 5.81 s |
+
+Server times are process start → "Done"; the background bakes took 13.0 s, 6.5 s and 19.5 s. The Create server
+replaced its process (Java 25), the Sable server ran the baked game as a child process (Java 21); forced into child
+mode, the Create server reached "Done" in 11.55 s. The client's launches 3 and 4 include the extra JVM start with
+ZGC described above (about 1.1 s each here): the run script with the same archive reaches the title screen in
+8.05 s.
+
+The agent uses the JVM's dynamic class data archive rather than the JDK AOT cache that the run scripts use, because
+it measured faster here (median of 3 runs, baked launches):
+
+| Cache | Create server: "Done" | 26.4 client: title screen |
+|---|---|---|
+| None | 14.81 s | 10.38–10.64 s (2 runs) |
+| JDK AOT cache (`-XX:-AOTClassLinking`) | 12.09 s | 8.55–8.76 s (2 runs) |
+| Dynamic archive (`-XX:+AutoCreateSharedArchive`) | 11.29 s | 8.03–8.07 s (2 runs) |
+
+It also works on Java 21 and checks itself: the JVM makes a new archive when the JDK changes. When a jar on the
+class path has changed, though, it only stops using the archive, so the baked launcher deletes it then (a new bake
+deletes it too).
+
 ## How it works
 
-`prebake bake` starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
+`prebake bake` (and the agent's background bake) starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
 directory) with `prebake.baker.BakerMain` as the main class:
 
 1. **Initialize Knot without launching the game** (`KnotSession`): Fabric locates the game, resolves mods, loads
@@ -329,6 +411,7 @@ training run and build.
 
 ## Known gaps
 
+- **The agent has only run on Linux** (see [Automatic mode](#automatic-mode-java-agent)).
 - **Clients have been tried with two mod sets** (the eight test mods on 26.4, the Create Fly pack on 26.3), on one
   machine.
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
@@ -344,9 +427,9 @@ training run and build.
 
 ## Roadmap
 
-1. Harden the baker: world loading and tick benchmarks against Knot, a larger mod corpus, a byte-for-byte
-   comparison with Mixin's runtime output (`-Dmixin.debug.export=true`).
-2. Client support: verify `bake --client-dir`, then measure startup to the title screen and into a world.
+1. Harden the baker: a larger mod corpus, a byte-for-byte comparison with Mixin's runtime output
+   (`-Dmixin.debug.export=true`).
+2. The agent on Windows and macOS, and in Prism Launcher, the Minecraft Launcher and the Modrinth App.
 3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and G1 or profile-guided
    optimization (Oracle GraalVM) versus the Serial GC.
 4. NeoForge, ideally through an upstream hook in FancyModLoader rather than a separate reimplementation.

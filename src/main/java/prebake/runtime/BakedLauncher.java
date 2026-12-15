@@ -13,6 +13,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.ServiceLoader;
 import java.util.Set;
@@ -66,11 +67,13 @@ public final class BakedLauncher extends FabricLauncherBase {
 
     public void launch(String[] args) {
         setupUncaughtExceptionHandler();
+        if (AgentLaunch.active()) AgentLaunch.start(bakeDir(), envType.name().toLowerCase(Locale.ROOT));
 
         try {
             init(args);
             provider.launch(classLoader);
         } catch (FormattedException e) {
+            if (AgentLaunch.active()) AgentLaunch.bakeRejected(bakeDir());
             handleFormattedException(e);
         }
     }

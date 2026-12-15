@@ -37,6 +37,8 @@ dependencies {
     }
 
     testImplementation("net.fabricmc:sponge-mixin:$spongeMixinVersion") { isTransitive = false }
+    // The agent's tests patch Fabric's real Knot main classes.
+    testImplementation("net.fabricmc:fabric-loader:$fabricLoaderVersion") { isTransitive = false }
     testImplementation("org.ow2.asm:asm:$asmVersion")
     testImplementation("org.ow2.asm:asm-tree:$asmVersion")
     testImplementation("org.ow2.asm:asm-commons:$asmVersion")
@@ -57,12 +59,27 @@ tasks.withType<JavaCompile>().configureEach {
     options.compilerArgs.addAll(listOf("-Xlint:all", "-Xlint:-processing", "-Xlint:-options"))
 }
 
+// Classes that need Java 22+ (the Foreign Function API), in META-INF/versions/22 of the multi-release jar. Each one
+// replaces a class of the same name in src/main/java, which older Java versions load instead.
+val java22 = sourceSets.create("java22") {
+    java.setSrcDirs(listOf("src/main/java22"))
+    compileClasspath += sourceSets.main.get().output
+}
+
+tasks.named<JavaCompile>("compileJava22Java") {
+    javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
+    options.release = 22
+}
+
 tasks.jar {
     archiveFileName = "prebake.jar"
+    into("META-INF/versions/22") { from(java22.output) }
     manifest {
         attributes(
             "Main-Class" to "prebake.cli.Main",
-            "Premain-Class" to "prebake.baker.DefinedClassRecorder",
+            // -javaagent:prebake.jar in a game launch; the bake JVM uses it as -javaagent:prebake.jar=bake.
+            "Premain-Class" to "prebake.agent.Agent",
+            "Multi-Release" to "true",
             "Implementation-Title" to "Prebake",
             "Implementation-Version" to project.version,
         )

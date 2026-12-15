@@ -26,7 +26,7 @@ import prebake.util.BakeFiles;
  * and working directory as a Fabric launch. Run it directly only if you set all of that up yourself.
  *
  * <pre>prebake.baker.BakerMain --out DIR --tool-jar JAR [--side server|client] [--launch-jvm-arg ARG]...
- *     [--default-java-opt ARG]... [--keep-going] -- [game args]</pre>
+ *     [--default-java-opt ARG]... [--keep-going] [--no-run-script] -- [game args]</pre>
  *
  * <p>The launch JVM arguments, default Java options and game arguments are what a normal launch passes; the baked
  * run script passes them too.
@@ -55,6 +55,7 @@ public final class BakerMain {
         Path out = null;
         Path toolJar = null;
         boolean keepGoing = false;
+        boolean runScript = true;
         EnvType side = EnvType.SERVER;
         List<String> launchJvmArgs = new ArrayList<>();
         List<String> defaultJavaOpts = new ArrayList<>();
@@ -65,6 +66,7 @@ public final class BakerMain {
                 case "--out" -> out = Path.of(args[++i]).toAbsolutePath().normalize();
                 case "--tool-jar" -> toolJar = LoaderUtil.normalizeExistingPath(Path.of(args[++i]));
                 case "--keep-going" -> keepGoing = true;
+                case "--no-run-script" -> runScript = false; // the agent starts the baked game itself
                 case "--side" -> side = EnvType.valueOf(args[++i].toUpperCase(Locale.ROOT));
                 case "--launch-jvm-arg" -> launchJvmArgs.add(args[++i]);
                 case "--default-java-opt" -> defaultJavaOpts.add(args[++i]);
@@ -79,7 +81,7 @@ public final class BakerMain {
         if (out == null || toolJar == null) throw new IllegalArgumentException("--out and --tool-jar are required");
 
         if (!DefinedClassRecorder.installed()) {
-            System.out.println("[prebake] warning: started without -javaagent:prebake.jar; classes that mixin tooling "
+            System.out.println("[prebake] warning: started without -javaagent:prebake.jar=bake; classes that mixin tooling "
                     + "defines while applying mixins will be reported as unresolved instead of baked");
         }
 
@@ -128,6 +130,7 @@ public final class BakerMain {
                 List.copyOf(launchJvmArgs),
                 List.copyOf(defaultJavaOpts),
                 List.of(gameArgs),
+                runScript,
                 durationMillis);
 
         boolean runnable = result.complete() || keepGoing;

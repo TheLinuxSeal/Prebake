@@ -1,5 +1,10 @@
 package prebake.util;
 
+import java.io.IOException;
+import java.nio.file.AccessDeniedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 /** Names inside a bake directory that more than one command needs. */
@@ -46,6 +51,39 @@ public final class BakeFiles {
      */
     public static List<String> aotCacheFiles(String side) {
         return List.of(aotCache(side), aotCache(side) + ".stamp", aotCache(side) + ".tmp");
+    }
+
+    /**
+     * The JVM's dynamic class data archive for the baked launch ({@code -XX:+AutoCreateSharedArchive}), which the
+     * agent uses: {@code server.jsa} or {@code client.jsa}. It only matches the class path it was made for.
+     */
+    public static String cdsArchive(String side) {
+        return side + ".jsa";
+    }
+
+    /** The class data caches of a bake, which a new bake deletes: they do not match its class path. */
+    public static List<String> cacheFiles(String side) {
+        List<String> files = new ArrayList<>(aotCacheFiles(side));
+        files.add(cdsArchive(side));
+        return List.copyOf(files);
+    }
+
+    /**
+     * Deletes a file if it exists. The JVM makes its class data archives read-only, which Windows refuses to delete
+     * until the attribute is cleared.
+     */
+    public static void deleteIfExists(Path file) throws IOException {
+        try {
+            Files.deleteIfExists(file);
+        } catch (AccessDeniedException e) {
+            try {
+                Files.setAttribute(file, "dos:readonly", false);
+            } catch (UnsupportedOperationException | IOException ignored) {
+                throw e;
+            }
+
+            Files.deleteIfExists(file);
+        }
     }
 
     /** Quotes a value for a POSIX shell. */

@@ -100,7 +100,7 @@ final class BakeCommand {
         command.addAll(launch.jvmArgs());
         command.addAll(extraJvmArgs);
         // Records classes that mixin tooling defines while applying mixins (see DefinedClassRecorder).
-        command.add("-javaagent:" + toolJar);
+        command.add("-javaagent:" + toolJar + "=bake");
         command.add("-Dfabric.gameJarPath=" + launch.gameJar());
         // Without this, Fabric would classify prebake.jar as a game library and put it on Knot's class path.
         command.add("-Dfabric.systemLibraries=" + toolJar);

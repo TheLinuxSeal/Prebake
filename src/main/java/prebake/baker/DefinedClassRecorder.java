@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Java agent for the bake JVM ({@code -javaagent:prebake.jar}) that keeps the bytes of every class defined while
+ * Java agent for the bake JVM ({@code -javaagent:prebake.jar=bake}) that keeps the bytes of every class defined while
  * baking.
  *
  * <p>Some mixin tooling defines classes while mixins are applied instead of shipping them; MixinExtras, for
@@ -21,7 +21,8 @@ public final class DefinedClassRecorder implements ClassFileTransformer {
     private DefinedClassRecorder() {
     }
 
-    public static void premain(String agentArgs, Instrumentation instrumentation) {
+    /** Called by {@code prebake.agent.Agent} in the bake JVM ({@code -javaagent:prebake.jar=bake}). */
+    public static void install(Instrumentation instrumentation) {
         instrumentation.addTransformer(new DefinedClassRecorder(), false);
         installed = true;
     }
