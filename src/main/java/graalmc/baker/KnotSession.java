@@ -1,6 +1,7 @@
 package graalmc.baker;
 
 import java.io.IOException;
+import java.lang.reflect.Field;
 import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -12,14 +13,16 @@ import java.util.Set;
 import java.util.TreeSet;
 
 import org.spongepowered.asm.mixin.MixinEnvironment;
-import org.spongepowered.asm.mixin.Mixins;
-import org.spongepowered.asm.mixin.transformer.Config;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfig;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.transformer.IMixinTransformer;
 
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.loader.api.ModContainer;
 import net.fabricmc.loader.impl.launch.knot.Knot;
+
+import graalmc.runtime.MixinPlugins;
 
 /**
  * A Knot instance that has been initialized but whose game was never launched: Fabric Loader has located the
@@ -151,17 +154,59 @@ final class KnotSession {
         return mixinTransformer.generateClass(MixinEnvironment.getCurrentEnvironment(), name);
     }
 
-    /** Every class some selected mixin config targets, in binary (dotted) form. */
+    /** Every class some selected mixin config targets, in binary (dotted) form. Call after the bake. */
     Set<String> mixinTargets() {
         Set<String> targets = new TreeSet<>();
 
-        for (Config config : Mixins.getConfigs()) {
-            for (String target : config.getConfig().getTargets()) {
+        for (IMixinConfig config : selectedConfigs()) {
+            for (String target : config.getTargets()) {
                 targets.add(target.replace('/', '.'));
             }
         }
 
         return targets;
+    }
+
+    /**
+     * The configs Mixin selected and prepared, in its order. {@code Mixins.getConfigs()} only holds configs that are
+     * still waiting: Mixin removes each one when it selects it, which happens at the first class transformation.
+     * Mixin internals: {@code MixinTransformer.processor}, {@code MixinProcessor.configs}.
+     */
+    private List<IMixinConfig> selectedConfigs() {
+        try {
+            Object processor = readField(mixinTransformer, "processor");
+            List<IMixinConfig> result = new ArrayList<>();
+
+            for (Object config : (List<?>) readField(processor, "configs")) {
+                result.add((IMixinConfig) config);
+            }
+
+            return result;
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            throw new IllegalStateException("Unsupported Mixin version: cannot read the transformer's configs", e);
+        }
+    }
+
+    private static Object readField(Object owner, String name) throws ReflectiveOperationException {
+        Field field = owner.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(owner);
+    }
+
+    /**
+     * Every Mixin config with its plugin, in Mixin's order, as the baked launcher has to set them up again
+     * (see {@link MixinPlugins}). Call after the bake: Mixin creates plugins when it first selects the configs.
+     */
+    List<MixinPlugins.Config> mixinConfigs() {
+        List<MixinPlugins.Config> result = new ArrayList<>();
+
+        for (IMixinConfig mixinConfig : selectedConfigs()) {
+            IMixinConfigPlugin plugin = mixinConfig.getPlugin();
+            result.add(new MixinPlugins.Config(mixinConfig.getName(), plugin == null ? null : plugin.getClass().getName(),
+                    mixinConfig.getMixinPackage(), List.copyOf(mixinConfig.getTargets())));
+        }
+
+        return result;
     }
 
     /** Mirrors {@code KnotClassDelegate.canTransformClass}: Knot never transforms Log4j. */

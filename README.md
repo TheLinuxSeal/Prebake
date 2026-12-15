@@ -144,8 +144,16 @@ directory) with `graalmc.baker.BakerMain` as the main class:
    - `bake.properties`: the mod set that was baked; `bake-report.txt`: counts, warnings, failures
 
 At runtime, `graalmc.runtime.BakedLauncher` replaces Knot as Fabric's `FabricLauncher`. It follows `Knot.init`
-minus the class loader, transformers and Mixin bootstrap, so Fabric Loader still discovers mods, runs entrypoints
-and serves its API. It refuses to start if the mod set differs from the bake, or if the bake was incomplete.
+minus the class loader and transformers, so Fabric Loader still discovers mods, runs entrypoints and serves its API.
+It refuses to start if the mod set differs from the bake, or if the bake was incomplete.
+
+Mixin is started as on Knot (so mods can call its APIs) but given no configs and no transformer, so it never
+transforms anything. Mixin config plugins are another matter: Mixin calls their setup hooks when it starts, and some
+mods initialize there (ImmediatelyFast loads its config in `onLoad` and has no other entrypoint; Sodium and Lithium
+load their option files). The bake records every config Mixin selected (`mixin-plugins.txt`), and the launcher
+creates the plugins and repeats `onLoad`, `getRefMapperConfig`, `acceptTargets` and `getMixins` in Mixin's order
+before the `preLaunch` entrypoints. The per-class hooks (`shouldApplyMixin`, `preApply`, `postApply`) belong to
+applying mixins and are not repeated; the bake report lists plugins whose `preApply`/`postApply` do any work.
 
 Fabric Loader and Mixin internals are only touched in `KnotSession` and `BakedLauncher`; that is where loader
 updates will need attention.

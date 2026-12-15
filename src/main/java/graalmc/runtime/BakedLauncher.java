@@ -20,12 +20,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
 
+import org.spongepowered.asm.launch.MixinBootstrap;
+
 import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.api.entrypoint.PreLaunchEntrypoint;
 import net.fabricmc.loader.impl.FabricLoaderImpl;
 import net.fabricmc.loader.impl.FormattedException;
 import net.fabricmc.loader.impl.game.GameProvider;
 import net.fabricmc.loader.impl.launch.FabricLauncherBase;
+import net.fabricmc.loader.impl.launch.knot.MixinServiceKnot;
+import net.fabricmc.loader.impl.launch.knot.MixinServiceKnotBootstrap;
 import net.fabricmc.loader.impl.util.LoaderUtil;
 import net.fabricmc.loader.impl.util.log.Log;
 import net.fabricmc.loader.impl.util.log.LogCategory;
@@ -98,15 +102,45 @@ public final class BakedLauncher extends FabricLauncherBase {
         // Class tweakers were applied at bake time; they are loaded only because mods may query them.
         loader.loadClassTweakers();
 
-        // Knot bootstraps Mixin here (FabricMixinBootstrap.init). Deliberately skipped.
+        // Knot starts Mixin here (FabricMixinBootstrap.init, finishMixinBootstrapping), registers every mod's Mixin
+        // configs and then creates the transformer its class loader calls. A baked launch starts Mixin the same way
+        // but registers no configs and creates no transformer, so Mixin never transforms anything. It runs only
+        // because mods and Mixin config plugins call its APIs (MixinService, MixinEnvironment, MixinExtras'
+        // bootstrap). Fabric's Mixin service asks the current launcher for classes, so it works with this one; it
+        // names itself "Launchwrapper/Fabric" in the log when the launcher is not Knot.
+        System.setProperty("mixin.bootstrapService", MixinServiceKnotBootstrap.class.getName());
+        System.setProperty("mixin.service", MixinServiceKnot.class.getName());
+        MixinBootstrap.init();
+        finishMixinBootstrapping();
 
         provider.unlockClassPath(this);
+
+        // On Knot, the first class transformation (at the latest, a preLaunch entrypoint class) makes Mixin create
+        // the config plugins and call their setup hooks. Some mods initialize there.
+        setUpMixinPlugins(bakeDir);
 
         try {
             loader.invokeEntrypoints("preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
         } catch (RuntimeException e) {
             throw FormattedException.ofLocalized("exception.initializerFailure", e);
         }
+    }
+
+    private void setUpMixinPlugins(Path bakeDir) {
+        List<MixinPlugins.Config> configs;
+
+        try {
+            configs = MixinPlugins.read(bakeDir);
+        } catch (IOException e) {
+            throw new FormattedException("GraalMC: cannot read bake output", e);
+        }
+
+        for (MixinPlugins.Failure failure : MixinPlugins.setUp(configs, classLoader)) {
+            Log.error(LogCategory.MIXIN, "Mixin config plugin %s of %s failed in %s; the mod may not work",
+                    failure.config().pluginClass(), failure.config().name(), failure.step(), failure.error());
+        }
+
+        Log.debug(LogCategory.MIXIN, "Set up %d Mixin config plugins as Mixin would", MixinPlugins.pluginCount(configs));
     }
 
     /**

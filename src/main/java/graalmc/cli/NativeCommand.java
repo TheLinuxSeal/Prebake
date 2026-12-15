@@ -129,7 +129,7 @@ final class NativeCommand {
 
         // The executable holds this bake's classes: snapshot the files the launcher checks them against, so a
         // later re-bake cannot make a stale executable look current.
-        for (String name : List.of(BakeManifest.FILE_NAME, ClassPathSubstitutes.FILE_NAME)) {
+        for (String name : List.of(BakeManifest.FILE_NAME, ClassPathSubstitutes.FILE_NAME, BakeFiles.MIXIN_PLUGINS)) {
             Path file = bakeDir.resolve(name);
             if (Files.exists(file)) Files.copy(file, nativeDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }

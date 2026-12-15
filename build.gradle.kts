@@ -36,6 +36,7 @@ dependencies {
         isTransitive = false
     }
 
+    testImplementation("net.fabricmc:sponge-mixin:$spongeMixinVersion") { isTransitive = false }
     testImplementation("org.ow2.asm:asm:$asmVersion")
     testImplementation("org.ow2.asm:asm-tree:$asmVersion")
     testImplementation("org.ow2.asm:asm-commons:$asmVersion")

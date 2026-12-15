@@ -17,6 +17,7 @@ import net.fabricmc.api.EnvType;
 import net.fabricmc.loader.impl.util.LoaderUtil;
 
 import graalmc.runtime.BakeManifest;
+import graalmc.runtime.MixinPlugins;
 import graalmc.runtime.ModSet;
 import graalmc.util.BakeFiles;
 
@@ -98,6 +99,14 @@ public final class BakerMain {
         SortedSet<String> shadowed = new TreeSet<>(ClassUniverse.scan(loaderClassPath, javaFeature).classes().keySet());
         shadowed.retainAll(universe.classes().keySet());
         Set<String> signedSplitPackages = UnsignedCopies.splitPackages(loaderClassPath, universe.classes().keySet());
+        List<MixinPlugins.Config> mixinConfigs = session.mixinConfigs();
+        SortedSet<String> pluginApplyHooks = PluginHooks.withApplyWork(mixinConfigs, name -> {
+            try {
+                return session.rawBytes(name);
+            } catch (IOException e) {
+                return null;
+            }
+        });
 
         BakeManifest manifest = new BakeManifest(result.complete(), side.name().toLowerCase(Locale.ROOT), ModSet.of(session.mods()));
         long durationMillis = (System.nanoTime() - start) / 1_000_000;
@@ -114,6 +123,8 @@ public final class BakerMain {
                 universe.duplicates(),
                 shadowed,
                 signedSplitPackages,
+                mixinConfigs,
+                pluginApplyHooks,
                 List.copyOf(launchJvmArgs),
                 List.copyOf(defaultJavaOpts),
                 List.of(gameArgs),

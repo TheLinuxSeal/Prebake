@@ -27,6 +27,7 @@ import java.util.zip.ZipEntry;
 
 import graalmc.runtime.BakeManifest;
 import graalmc.runtime.ClassPathSubstitutes;
+import graalmc.runtime.MixinPlugins;
 import graalmc.util.ArgFiles;
 import graalmc.util.BakeFiles;
 
@@ -41,6 +42,8 @@ import graalmc.util.BakeFiles;
  *       arguments;</li>
  *   <li>{@code run-server.sh} / {@code run-client.sh}: starts the baked game, optionally recording or using a JDK
  *       AOT cache;</li>
+ *   <li>{@code mixin-plugins.txt}: the Mixin configs and their plugins, which the baked launcher sets up again
+ *       (see {@link MixinPlugins});</li>
  *   <li>{@code bake.properties}: what was baked, checked by the baked launcher at startup;</li>
  *   <li>{@code bake-report.txt}: counts, failures and warnings.</li>
  * </ul>
@@ -67,6 +70,8 @@ final class BakeOutput {
             Map<String, List<Path>> duplicates,
             SortedSet<String> shadowedLoaderClasses,
             Set<String> signedSplitPackages,
+            List<MixinPlugins.Config> mixinConfigs,
+            SortedSet<String> pluginApplyHooks,
             List<String> launchJvmArgs,
             List<String> defaultJavaOpts,
             List<String> gameArgs,
@@ -97,6 +102,7 @@ final class BakeOutput {
 
         Files.writeString(in.outDir().resolve(BakeFiles.argsFile(in.side())), ArgFiles.format(jvmArgs(in, overlay, substitutes)), StandardCharsets.UTF_8);
         writeRunScript(in);
+        MixinPlugins.write(in.outDir(), in.mixinConfigs());
         in.manifest().write(in.outDir());
     }
 
@@ -306,6 +312,15 @@ final class BakeOutput {
 
         section(out, "Packages split between a signed loader library and the game class path (the JVM rejects these)",
                 List.copyOf(in.signedSplitPackages()));
+
+        section(out, "Mixin config plugins, set up again at launch (onLoad, getRefMapperConfig, acceptTargets, getMixins)",
+                in.mixinConfigs().stream()
+                        .filter(config -> config.pluginClass() != null)
+                        .map(config -> config.name() + "  ->  " + config.pluginClass())
+                        .toList());
+
+        section(out, "Mixin plugin hooks that do work while mixins are applied, which happens only at bake time (not repeated at launch)",
+                List.copyOf(in.pluginApplyHooks()));
 
         section(out, "Classes in more than one of Knot's code sources (first wins, as in Knot)",
                 in.duplicates().entrySet().stream()

@@ -11,6 +11,8 @@ public final class BakeFiles {
     /** A client bake also gets the same launch on Knot, for comparison (a server has fabric-server-launch.jar). */
     public static final String KNOT_CLIENT_ARGS_FILE = "client-knot.args";
     public static final String KNOT_CLIENT_RUN_SCRIPT = "run-client-knot.sh";
+    /** Mixin configs and plugins, which the baked launcher sets up again (graalmc.runtime.MixinPlugins). */
+    public static final String MIXIN_PLUGINS = "mixin-plugins.txt";
 
     /** Everything {@code graalmc native} reads and writes. */
     public static final String NATIVE_DIR = "native";
