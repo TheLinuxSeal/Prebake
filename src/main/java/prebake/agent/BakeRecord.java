@@ -34,7 +34,7 @@ public final class BakeRecord {
         }
     }
 
-    /** Makes the next launch start with Fabric and bake again, after the baked game refused to start. */
+    /** Makes launches start with Fabric and bake again: the baked game refused to start, or a re-bake was asked for. */
     public static void invalidate(Path bakeDir) {
         try {
             Files.deleteIfExists(bakeDir.resolve(AgentFiles.FINGERPRINT));

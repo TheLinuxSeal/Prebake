@@ -56,13 +56,18 @@ Options, as JVM arguments next to `-javaagent`: `-Dprebake.enabled=false` (do no
 class data archive), `-Dprebake.relaunch=child` (always a child process), `-Dprebake.dir=DIR` (instead of
 `<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings).
 
+To bake again although nothing in the fingerprint changed, launch once with `--force-rebake` after the agent jar:
+`-javaagent:/path/to/prebake.jar=--force-rebake`. That launch starts with Fabric as usual (the old bake is not used
+again) and bakes after the game exits. Remove it before the next launch, or every launch bakes again. It has no
+effect while a bake is still running.
+
 - **Servers on Java 22+** print the JDK's warning about the native call that replaces the process; add
   `--enable-native-access=ALL-UNNAMED` to silence it (Minecraft's client arguments already include it).
 - **The switch costs one extra JVM start.** That is about 0.1 s normally, but each JVM start took 1.1 s here with
   the Minecraft Launcher's default JVM options for 26.4 (`-XX:+UseZGC -XX:+AlwaysPreTouch`, and an initial heap of
   1/64 of RAM: 2 GB on this 128 GB machine), because ZGC commits and touches the initial heap at startup.
-- **Mod configuration files are not part of the fingerprint.** A setting that turns a mod's mixins on or off
-  (Sodium's or Lithium's mixin options, for example) needs a new bake: delete the `.prebake` folder.
+- **Mod configuration files are not part of the fingerprint.** After changing a setting that turns a mod's mixins
+  on or off (Sodium's or Lithium's mixin options, for example), launch once with `--force-rebake`.
 - **Tested on Linux only**, with the servers and the 26.4 client below, launched the way the Minecraft Launcher
   launches them. Prism Launcher, the Minecraft Launcher itself, Windows and macOS are untried.
 

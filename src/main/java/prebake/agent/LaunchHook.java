@@ -12,6 +12,8 @@ import java.util.Optional;
  * <p>Nothing here may stop the game from starting: every failure ends in a normal Fabric launch.
  */
 public final class LaunchHook {
+    /** Set by {@link Agent#premain} from {@code -javaagent:prebake.jar=--force-rebake}. */
+    static volatile boolean forceRebake;
     private static boolean called;
 
     private LaunchHook() {
@@ -44,7 +46,17 @@ public final class LaunchHook {
 
         if (running.isPresent()) {
             Log.info("A bake for this game is still running (process " + running.get().pid()
-                    + "); starting with Fabric as usual. The next launch after it finishes starts faster.");
+                    + "); starting with Fabric as usual. " + (forceRebake
+                    ? Agent.FORCE_REBAKE + " has no effect while it runs: launch with it again after it finishes."
+                    : "The next launch after it finishes starts faster."));
+            return;
+        }
+
+        if (forceRebake) {
+            BakeRecord.invalidate(files.dir); // even if this game never gets to bake, the old bake is not used again
+            Log.info(Agent.FORCE_REBAKE + ": starting with Fabric as usual, and baking again after the game exits. "
+                    + "Remove " + Agent.FORCE_REBAKE + " before the next launch, or every launch bakes again.");
+            BackgroundBake.scheduleAtExit(in, files);
             return;
         }
 

@@ -31,6 +31,14 @@ class AgentPartsTest {
     }
 
     @Test
+    void agentOptions() {
+        assertEquals(new Agent.Options(false, List.of()), Agent.Options.parse(null));
+        assertEquals(new Agent.Options(false, List.of()), Agent.Options.parse(""));
+        assertEquals(new Agent.Options(true, List.of()), Agent.Options.parse("--force-rebake"));
+        assertEquals(new Agent.Options(true, List.of("--other")), Agent.Options.parse(" force-rebake , --other,"));
+    }
+
+    @Test
     void bakeNeverSeesSecrets() {
         assertEquals(List.of("--username", "Steve", "--accessToken", "0", "--xuid=0", "--clientId", "0"),
                 BackgroundBake.withoutSecrets(List.of("--username", "Steve", "--accessToken", "eyJ.secret", "--xuid=123", "--clientId", "abc")));
@@ -55,6 +63,7 @@ class AgentPartsTest {
         assertEquals("/jdk/bin/java", command.getFirst());
         assertTrue(command.contains("-javaagent:/other/profiler.jar=x"));
         assertFalse(command.contains("-javaagent:prebake.jar"));
+        assertTrue(Relauncher.isOwnAgent("-javaagent:prebake.jar=--force-rebake", in));
         assertFalse(command.contains("-Xshare:auto"));
         assertTrue(command.contains("-XX:SharedArchiveFile=" + files.cdsArchive()));
         assertEquals(List.of("@" + files.argsFile(), "-Dprebake.agent=true", "prebake.runtime.BakedClientMain"),
