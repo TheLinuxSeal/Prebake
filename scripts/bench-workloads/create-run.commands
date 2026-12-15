@@ -1,0 +1,5 @@
+# Create benchmark, sent right before each measured sprint: counts what came back after the restart, so every run's
+# log shows the machinery is there: 64 bearing contraptions (Create Fly registers them as stationary contraptions)
+# and the 256 items hovering over the fans.
+execute if entity @e[type=create:stationary_contraption]
+execute if entity @e[type=minecraft:item]

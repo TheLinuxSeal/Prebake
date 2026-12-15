@@ -12,6 +12,6 @@
   "mixins": ["graalmc-bench.mixins.json"],
   "depends": {
     "fabricloader": ">=0.17.0",
-    "minecraft": "~26.4"
+    "minecraft": ">=26.3"
   }
 }

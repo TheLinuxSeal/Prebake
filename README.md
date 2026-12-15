@@ -47,6 +47,18 @@ BENCH_RUN_COMMANDS=scripts/bench-workloads/sable-run.commands \
   scripts/bench-server.sh run/server-1.21.1 5 600
 ```
 
+For the Create Fly pack on 26.3 (18 mods from `scripts/packs/create-fly.txt`), the workload is 64 rotating bearing
+contraptions, 64 fans with items hovering over them and about 1,900 kinetic block entities
+(`scripts/bench-workloads/make-create-template.sh` describes and generates it):
+
+```sh
+GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-server.sh run/server-create 26.3
+java -jar build/libs/graalmc.jar bake --server-dir run/server-create
+BENCH_TEMPLATE_COMMANDS=scripts/bench-workloads/create-template.commands \
+BENCH_RUN_COMMANDS=scripts/bench-workloads/create-run.commands \
+  scripts/bench-server.sh run/server-create 5 3000
+```
+
 ### Client (experimental)
 
 `bake --client-dir` bakes a Fabric client in the Minecraft launcher's directory layout (`versions/`, `libraries/`,
@@ -107,6 +119,9 @@ scripts/bench-client.sh run/client "New World" 5      # 5 runs per mode; extra a
                                                       # e.g. --width 1920 --height 1080 (default 854x480)
 scripts/bench-client.sh --summary run/client/graalmc-bench/<time>   # the table again
 ```
+
+The same with the Create Fly pack: `GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)"
+scripts/setup-test-client.sh run/client-create 26.3`, then the steps above with `run/client-create`.
 
 The mod compiles against the game jar in the client install (26.x is not obfuscated, so it needs no Loom or
 remapping), with a Java 25 compiler that Gradle finds as a toolchain. Leave the computer alone while it runs:

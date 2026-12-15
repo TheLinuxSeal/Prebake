@@ -1,0 +1,1025 @@
+# Create benchmark world for Create Fly (26.3). Written by make-create-template.sh: edit that, not this.
+# cell -112 -112
+setblock -112 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 -112 minecraft:oak_planks
+setblock -113 202 -112 minecraft:oak_planks
+setblock -112 202 -111 minecraft:oak_planks
+setblock -112 202 -113 minecraft:oak_planks
+setblock -112 201 -112 create:mechanical_bearing[facing=up]
+setblock -112 200 -112 create:creative_motor[facing=up]
+setblock -106 201 -112 create:encased_fan[facing=up]
+setblock -106 200 -112 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 -106 create:creative_motor[facing=east]
+fill -111 200 -106 -88 200 -106 create:shaft[axis=x]
+# cell -112 -80
+setblock -112 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 -80 minecraft:oak_planks
+setblock -113 202 -80 minecraft:oak_planks
+setblock -112 202 -79 minecraft:oak_planks
+setblock -112 202 -81 minecraft:oak_planks
+setblock -112 201 -80 create:mechanical_bearing[facing=up]
+setblock -112 200 -80 create:creative_motor[facing=up]
+setblock -106 201 -80 create:encased_fan[facing=up]
+setblock -106 200 -80 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 -74 create:creative_motor[facing=east]
+fill -111 200 -74 -88 200 -74 create:shaft[axis=x]
+# cell -112 -48
+setblock -112 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 -48 minecraft:oak_planks
+setblock -113 202 -48 minecraft:oak_planks
+setblock -112 202 -47 minecraft:oak_planks
+setblock -112 202 -49 minecraft:oak_planks
+setblock -112 201 -48 create:mechanical_bearing[facing=up]
+setblock -112 200 -48 create:creative_motor[facing=up]
+setblock -106 201 -48 create:encased_fan[facing=up]
+setblock -106 200 -48 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 -42 create:creative_motor[facing=east]
+fill -111 200 -42 -88 200 -42 create:shaft[axis=x]
+# cell -112 -16
+setblock -112 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 -16 minecraft:oak_planks
+setblock -113 202 -16 minecraft:oak_planks
+setblock -112 202 -15 minecraft:oak_planks
+setblock -112 202 -17 minecraft:oak_planks
+setblock -112 201 -16 create:mechanical_bearing[facing=up]
+setblock -112 200 -16 create:creative_motor[facing=up]
+setblock -106 201 -16 create:encased_fan[facing=up]
+setblock -106 200 -16 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 -10 create:creative_motor[facing=east]
+fill -111 200 -10 -88 200 -10 create:shaft[axis=x]
+# cell -112 16
+setblock -112 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 16 minecraft:oak_planks
+setblock -113 202 16 minecraft:oak_planks
+setblock -112 202 17 minecraft:oak_planks
+setblock -112 202 15 minecraft:oak_planks
+setblock -112 201 16 create:mechanical_bearing[facing=up]
+setblock -112 200 16 create:creative_motor[facing=up]
+setblock -106 201 16 create:encased_fan[facing=up]
+setblock -106 200 16 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 22 create:creative_motor[facing=east]
+fill -111 200 22 -88 200 22 create:shaft[axis=x]
+# cell -112 48
+setblock -112 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 48 minecraft:oak_planks
+setblock -113 202 48 minecraft:oak_planks
+setblock -112 202 49 minecraft:oak_planks
+setblock -112 202 47 minecraft:oak_planks
+setblock -112 201 48 create:mechanical_bearing[facing=up]
+setblock -112 200 48 create:creative_motor[facing=up]
+setblock -106 201 48 create:encased_fan[facing=up]
+setblock -106 200 48 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 54 create:creative_motor[facing=east]
+fill -111 200 54 -88 200 54 create:shaft[axis=x]
+# cell -112 80
+setblock -112 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 80 minecraft:oak_planks
+setblock -113 202 80 minecraft:oak_planks
+setblock -112 202 81 minecraft:oak_planks
+setblock -112 202 79 minecraft:oak_planks
+setblock -112 201 80 create:mechanical_bearing[facing=up]
+setblock -112 200 80 create:creative_motor[facing=up]
+setblock -106 201 80 create:encased_fan[facing=up]
+setblock -106 200 80 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 86 create:creative_motor[facing=east]
+fill -111 200 86 -88 200 86 create:shaft[axis=x]
+# cell -112 112
+setblock -112 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -111 202 112 minecraft:oak_planks
+setblock -113 202 112 minecraft:oak_planks
+setblock -112 202 113 minecraft:oak_planks
+setblock -112 202 111 minecraft:oak_planks
+setblock -112 201 112 create:mechanical_bearing[facing=up]
+setblock -112 200 112 create:creative_motor[facing=up]
+setblock -106 201 112 create:encased_fan[facing=up]
+setblock -106 200 112 create:creative_motor[facing=up]
+summon minecraft:item -105.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -105.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -112 200 118 create:creative_motor[facing=east]
+fill -111 200 118 -88 200 118 create:shaft[axis=x]
+# cell -80 -112
+setblock -80 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 -112 minecraft:oak_planks
+setblock -81 202 -112 minecraft:oak_planks
+setblock -80 202 -111 minecraft:oak_planks
+setblock -80 202 -113 minecraft:oak_planks
+setblock -80 201 -112 create:mechanical_bearing[facing=up]
+setblock -80 200 -112 create:creative_motor[facing=up]
+setblock -74 201 -112 create:encased_fan[facing=up]
+setblock -74 200 -112 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 -106 create:creative_motor[facing=east]
+fill -79 200 -106 -56 200 -106 create:shaft[axis=x]
+# cell -80 -80
+setblock -80 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 -80 minecraft:oak_planks
+setblock -81 202 -80 minecraft:oak_planks
+setblock -80 202 -79 minecraft:oak_planks
+setblock -80 202 -81 minecraft:oak_planks
+setblock -80 201 -80 create:mechanical_bearing[facing=up]
+setblock -80 200 -80 create:creative_motor[facing=up]
+setblock -74 201 -80 create:encased_fan[facing=up]
+setblock -74 200 -80 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 -74 create:creative_motor[facing=east]
+fill -79 200 -74 -56 200 -74 create:shaft[axis=x]
+# cell -80 -48
+setblock -80 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 -48 minecraft:oak_planks
+setblock -81 202 -48 minecraft:oak_planks
+setblock -80 202 -47 minecraft:oak_planks
+setblock -80 202 -49 minecraft:oak_planks
+setblock -80 201 -48 create:mechanical_bearing[facing=up]
+setblock -80 200 -48 create:creative_motor[facing=up]
+setblock -74 201 -48 create:encased_fan[facing=up]
+setblock -74 200 -48 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 -42 create:creative_motor[facing=east]
+fill -79 200 -42 -56 200 -42 create:shaft[axis=x]
+# cell -80 -16
+setblock -80 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 -16 minecraft:oak_planks
+setblock -81 202 -16 minecraft:oak_planks
+setblock -80 202 -15 minecraft:oak_planks
+setblock -80 202 -17 minecraft:oak_planks
+setblock -80 201 -16 create:mechanical_bearing[facing=up]
+setblock -80 200 -16 create:creative_motor[facing=up]
+setblock -74 201 -16 create:encased_fan[facing=up]
+setblock -74 200 -16 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 -10 create:creative_motor[facing=east]
+fill -79 200 -10 -56 200 -10 create:shaft[axis=x]
+# cell -80 16
+setblock -80 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 16 minecraft:oak_planks
+setblock -81 202 16 minecraft:oak_planks
+setblock -80 202 17 minecraft:oak_planks
+setblock -80 202 15 minecraft:oak_planks
+setblock -80 201 16 create:mechanical_bearing[facing=up]
+setblock -80 200 16 create:creative_motor[facing=up]
+setblock -74 201 16 create:encased_fan[facing=up]
+setblock -74 200 16 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 22 create:creative_motor[facing=east]
+fill -79 200 22 -56 200 22 create:shaft[axis=x]
+# cell -80 48
+setblock -80 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 48 minecraft:oak_planks
+setblock -81 202 48 minecraft:oak_planks
+setblock -80 202 49 minecraft:oak_planks
+setblock -80 202 47 minecraft:oak_planks
+setblock -80 201 48 create:mechanical_bearing[facing=up]
+setblock -80 200 48 create:creative_motor[facing=up]
+setblock -74 201 48 create:encased_fan[facing=up]
+setblock -74 200 48 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 54 create:creative_motor[facing=east]
+fill -79 200 54 -56 200 54 create:shaft[axis=x]
+# cell -80 80
+setblock -80 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 80 minecraft:oak_planks
+setblock -81 202 80 minecraft:oak_planks
+setblock -80 202 81 minecraft:oak_planks
+setblock -80 202 79 minecraft:oak_planks
+setblock -80 201 80 create:mechanical_bearing[facing=up]
+setblock -80 200 80 create:creative_motor[facing=up]
+setblock -74 201 80 create:encased_fan[facing=up]
+setblock -74 200 80 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 86 create:creative_motor[facing=east]
+fill -79 200 86 -56 200 86 create:shaft[axis=x]
+# cell -80 112
+setblock -80 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -79 202 112 minecraft:oak_planks
+setblock -81 202 112 minecraft:oak_planks
+setblock -80 202 113 minecraft:oak_planks
+setblock -80 202 111 minecraft:oak_planks
+setblock -80 201 112 create:mechanical_bearing[facing=up]
+setblock -80 200 112 create:creative_motor[facing=up]
+setblock -74 201 112 create:encased_fan[facing=up]
+setblock -74 200 112 create:creative_motor[facing=up]
+summon minecraft:item -73.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -73.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -80 200 118 create:creative_motor[facing=east]
+fill -79 200 118 -56 200 118 create:shaft[axis=x]
+# cell -48 -112
+setblock -48 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 -112 minecraft:oak_planks
+setblock -49 202 -112 minecraft:oak_planks
+setblock -48 202 -111 minecraft:oak_planks
+setblock -48 202 -113 minecraft:oak_planks
+setblock -48 201 -112 create:mechanical_bearing[facing=up]
+setblock -48 200 -112 create:creative_motor[facing=up]
+setblock -42 201 -112 create:encased_fan[facing=up]
+setblock -42 200 -112 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 -106 create:creative_motor[facing=east]
+fill -47 200 -106 -24 200 -106 create:shaft[axis=x]
+# cell -48 -80
+setblock -48 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 -80 minecraft:oak_planks
+setblock -49 202 -80 minecraft:oak_planks
+setblock -48 202 -79 minecraft:oak_planks
+setblock -48 202 -81 minecraft:oak_planks
+setblock -48 201 -80 create:mechanical_bearing[facing=up]
+setblock -48 200 -80 create:creative_motor[facing=up]
+setblock -42 201 -80 create:encased_fan[facing=up]
+setblock -42 200 -80 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 -74 create:creative_motor[facing=east]
+fill -47 200 -74 -24 200 -74 create:shaft[axis=x]
+# cell -48 -48
+setblock -48 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 -48 minecraft:oak_planks
+setblock -49 202 -48 minecraft:oak_planks
+setblock -48 202 -47 minecraft:oak_planks
+setblock -48 202 -49 minecraft:oak_planks
+setblock -48 201 -48 create:mechanical_bearing[facing=up]
+setblock -48 200 -48 create:creative_motor[facing=up]
+setblock -42 201 -48 create:encased_fan[facing=up]
+setblock -42 200 -48 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 -42 create:creative_motor[facing=east]
+fill -47 200 -42 -24 200 -42 create:shaft[axis=x]
+# cell -48 -16
+setblock -48 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 -16 minecraft:oak_planks
+setblock -49 202 -16 minecraft:oak_planks
+setblock -48 202 -15 minecraft:oak_planks
+setblock -48 202 -17 minecraft:oak_planks
+setblock -48 201 -16 create:mechanical_bearing[facing=up]
+setblock -48 200 -16 create:creative_motor[facing=up]
+setblock -42 201 -16 create:encased_fan[facing=up]
+setblock -42 200 -16 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 -10 create:creative_motor[facing=east]
+fill -47 200 -10 -24 200 -10 create:shaft[axis=x]
+# cell -48 16
+setblock -48 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 16 minecraft:oak_planks
+setblock -49 202 16 minecraft:oak_planks
+setblock -48 202 17 minecraft:oak_planks
+setblock -48 202 15 minecraft:oak_planks
+setblock -48 201 16 create:mechanical_bearing[facing=up]
+setblock -48 200 16 create:creative_motor[facing=up]
+setblock -42 201 16 create:encased_fan[facing=up]
+setblock -42 200 16 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 22 create:creative_motor[facing=east]
+fill -47 200 22 -24 200 22 create:shaft[axis=x]
+# cell -48 48
+setblock -48 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 48 minecraft:oak_planks
+setblock -49 202 48 minecraft:oak_planks
+setblock -48 202 49 minecraft:oak_planks
+setblock -48 202 47 minecraft:oak_planks
+setblock -48 201 48 create:mechanical_bearing[facing=up]
+setblock -48 200 48 create:creative_motor[facing=up]
+setblock -42 201 48 create:encased_fan[facing=up]
+setblock -42 200 48 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 54 create:creative_motor[facing=east]
+fill -47 200 54 -24 200 54 create:shaft[axis=x]
+# cell -48 80
+setblock -48 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 80 minecraft:oak_planks
+setblock -49 202 80 minecraft:oak_planks
+setblock -48 202 81 minecraft:oak_planks
+setblock -48 202 79 minecraft:oak_planks
+setblock -48 201 80 create:mechanical_bearing[facing=up]
+setblock -48 200 80 create:creative_motor[facing=up]
+setblock -42 201 80 create:encased_fan[facing=up]
+setblock -42 200 80 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 86 create:creative_motor[facing=east]
+fill -47 200 86 -24 200 86 create:shaft[axis=x]
+# cell -48 112
+setblock -48 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -47 202 112 minecraft:oak_planks
+setblock -49 202 112 minecraft:oak_planks
+setblock -48 202 113 minecraft:oak_planks
+setblock -48 202 111 minecraft:oak_planks
+setblock -48 201 112 create:mechanical_bearing[facing=up]
+setblock -48 200 112 create:creative_motor[facing=up]
+setblock -42 201 112 create:encased_fan[facing=up]
+setblock -42 200 112 create:creative_motor[facing=up]
+summon minecraft:item -41.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -41.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -48 200 118 create:creative_motor[facing=east]
+fill -47 200 118 -24 200 118 create:shaft[axis=x]
+# cell -16 -112
+setblock -16 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 -112 minecraft:oak_planks
+setblock -17 202 -112 minecraft:oak_planks
+setblock -16 202 -111 minecraft:oak_planks
+setblock -16 202 -113 minecraft:oak_planks
+setblock -16 201 -112 create:mechanical_bearing[facing=up]
+setblock -16 200 -112 create:creative_motor[facing=up]
+setblock -10 201 -112 create:encased_fan[facing=up]
+setblock -10 200 -112 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 -106 create:creative_motor[facing=east]
+fill -15 200 -106 8 200 -106 create:shaft[axis=x]
+# cell -16 -80
+setblock -16 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 -80 minecraft:oak_planks
+setblock -17 202 -80 minecraft:oak_planks
+setblock -16 202 -79 minecraft:oak_planks
+setblock -16 202 -81 minecraft:oak_planks
+setblock -16 201 -80 create:mechanical_bearing[facing=up]
+setblock -16 200 -80 create:creative_motor[facing=up]
+setblock -10 201 -80 create:encased_fan[facing=up]
+setblock -10 200 -80 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 -74 create:creative_motor[facing=east]
+fill -15 200 -74 8 200 -74 create:shaft[axis=x]
+# cell -16 -48
+setblock -16 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 -48 minecraft:oak_planks
+setblock -17 202 -48 minecraft:oak_planks
+setblock -16 202 -47 minecraft:oak_planks
+setblock -16 202 -49 minecraft:oak_planks
+setblock -16 201 -48 create:mechanical_bearing[facing=up]
+setblock -16 200 -48 create:creative_motor[facing=up]
+setblock -10 201 -48 create:encased_fan[facing=up]
+setblock -10 200 -48 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 -42 create:creative_motor[facing=east]
+fill -15 200 -42 8 200 -42 create:shaft[axis=x]
+# cell -16 -16
+setblock -16 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 -16 minecraft:oak_planks
+setblock -17 202 -16 minecraft:oak_planks
+setblock -16 202 -15 minecraft:oak_planks
+setblock -16 202 -17 minecraft:oak_planks
+setblock -16 201 -16 create:mechanical_bearing[facing=up]
+setblock -16 200 -16 create:creative_motor[facing=up]
+setblock -10 201 -16 create:encased_fan[facing=up]
+setblock -10 200 -16 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 -10 create:creative_motor[facing=east]
+fill -15 200 -10 8 200 -10 create:shaft[axis=x]
+# cell -16 16
+setblock -16 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 16 minecraft:oak_planks
+setblock -17 202 16 minecraft:oak_planks
+setblock -16 202 17 minecraft:oak_planks
+setblock -16 202 15 minecraft:oak_planks
+setblock -16 201 16 create:mechanical_bearing[facing=up]
+setblock -16 200 16 create:creative_motor[facing=up]
+setblock -10 201 16 create:encased_fan[facing=up]
+setblock -10 200 16 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 22 create:creative_motor[facing=east]
+fill -15 200 22 8 200 22 create:shaft[axis=x]
+# cell -16 48
+setblock -16 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 48 minecraft:oak_planks
+setblock -17 202 48 minecraft:oak_planks
+setblock -16 202 49 minecraft:oak_planks
+setblock -16 202 47 minecraft:oak_planks
+setblock -16 201 48 create:mechanical_bearing[facing=up]
+setblock -16 200 48 create:creative_motor[facing=up]
+setblock -10 201 48 create:encased_fan[facing=up]
+setblock -10 200 48 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 54 create:creative_motor[facing=east]
+fill -15 200 54 8 200 54 create:shaft[axis=x]
+# cell -16 80
+setblock -16 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 80 minecraft:oak_planks
+setblock -17 202 80 minecraft:oak_planks
+setblock -16 202 81 minecraft:oak_planks
+setblock -16 202 79 minecraft:oak_planks
+setblock -16 201 80 create:mechanical_bearing[facing=up]
+setblock -16 200 80 create:creative_motor[facing=up]
+setblock -10 201 80 create:encased_fan[facing=up]
+setblock -10 200 80 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 86 create:creative_motor[facing=east]
+fill -15 200 86 8 200 86 create:shaft[axis=x]
+# cell -16 112
+setblock -16 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock -15 202 112 minecraft:oak_planks
+setblock -17 202 112 minecraft:oak_planks
+setblock -16 202 113 minecraft:oak_planks
+setblock -16 202 111 minecraft:oak_planks
+setblock -16 201 112 create:mechanical_bearing[facing=up]
+setblock -16 200 112 create:creative_motor[facing=up]
+setblock -10 201 112 create:encased_fan[facing=up]
+setblock -10 200 112 create:creative_motor[facing=up]
+summon minecraft:item -9.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item -9.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock -16 200 118 create:creative_motor[facing=east]
+fill -15 200 118 8 200 118 create:shaft[axis=x]
+# cell 16 -112
+setblock 16 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 -112 minecraft:oak_planks
+setblock 15 202 -112 minecraft:oak_planks
+setblock 16 202 -111 minecraft:oak_planks
+setblock 16 202 -113 minecraft:oak_planks
+setblock 16 201 -112 create:mechanical_bearing[facing=up]
+setblock 16 200 -112 create:creative_motor[facing=up]
+setblock 22 201 -112 create:encased_fan[facing=up]
+setblock 22 200 -112 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 -106 create:creative_motor[facing=east]
+fill 17 200 -106 40 200 -106 create:shaft[axis=x]
+# cell 16 -80
+setblock 16 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 -80 minecraft:oak_planks
+setblock 15 202 -80 minecraft:oak_planks
+setblock 16 202 -79 minecraft:oak_planks
+setblock 16 202 -81 minecraft:oak_planks
+setblock 16 201 -80 create:mechanical_bearing[facing=up]
+setblock 16 200 -80 create:creative_motor[facing=up]
+setblock 22 201 -80 create:encased_fan[facing=up]
+setblock 22 200 -80 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 -74 create:creative_motor[facing=east]
+fill 17 200 -74 40 200 -74 create:shaft[axis=x]
+# cell 16 -48
+setblock 16 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 -48 minecraft:oak_planks
+setblock 15 202 -48 minecraft:oak_planks
+setblock 16 202 -47 minecraft:oak_planks
+setblock 16 202 -49 minecraft:oak_planks
+setblock 16 201 -48 create:mechanical_bearing[facing=up]
+setblock 16 200 -48 create:creative_motor[facing=up]
+setblock 22 201 -48 create:encased_fan[facing=up]
+setblock 22 200 -48 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 -42 create:creative_motor[facing=east]
+fill 17 200 -42 40 200 -42 create:shaft[axis=x]
+# cell 16 -16
+setblock 16 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 -16 minecraft:oak_planks
+setblock 15 202 -16 minecraft:oak_planks
+setblock 16 202 -15 minecraft:oak_planks
+setblock 16 202 -17 minecraft:oak_planks
+setblock 16 201 -16 create:mechanical_bearing[facing=up]
+setblock 16 200 -16 create:creative_motor[facing=up]
+setblock 22 201 -16 create:encased_fan[facing=up]
+setblock 22 200 -16 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 -10 create:creative_motor[facing=east]
+fill 17 200 -10 40 200 -10 create:shaft[axis=x]
+# cell 16 16
+setblock 16 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 16 minecraft:oak_planks
+setblock 15 202 16 minecraft:oak_planks
+setblock 16 202 17 minecraft:oak_planks
+setblock 16 202 15 minecraft:oak_planks
+setblock 16 201 16 create:mechanical_bearing[facing=up]
+setblock 16 200 16 create:creative_motor[facing=up]
+setblock 22 201 16 create:encased_fan[facing=up]
+setblock 22 200 16 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 22 create:creative_motor[facing=east]
+fill 17 200 22 40 200 22 create:shaft[axis=x]
+# cell 16 48
+setblock 16 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 48 minecraft:oak_planks
+setblock 15 202 48 minecraft:oak_planks
+setblock 16 202 49 minecraft:oak_planks
+setblock 16 202 47 minecraft:oak_planks
+setblock 16 201 48 create:mechanical_bearing[facing=up]
+setblock 16 200 48 create:creative_motor[facing=up]
+setblock 22 201 48 create:encased_fan[facing=up]
+setblock 22 200 48 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 54 create:creative_motor[facing=east]
+fill 17 200 54 40 200 54 create:shaft[axis=x]
+# cell 16 80
+setblock 16 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 80 minecraft:oak_planks
+setblock 15 202 80 minecraft:oak_planks
+setblock 16 202 81 minecraft:oak_planks
+setblock 16 202 79 minecraft:oak_planks
+setblock 16 201 80 create:mechanical_bearing[facing=up]
+setblock 16 200 80 create:creative_motor[facing=up]
+setblock 22 201 80 create:encased_fan[facing=up]
+setblock 22 200 80 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 86 create:creative_motor[facing=east]
+fill 17 200 86 40 200 86 create:shaft[axis=x]
+# cell 16 112
+setblock 16 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 17 202 112 minecraft:oak_planks
+setblock 15 202 112 minecraft:oak_planks
+setblock 16 202 113 minecraft:oak_planks
+setblock 16 202 111 minecraft:oak_planks
+setblock 16 201 112 create:mechanical_bearing[facing=up]
+setblock 16 200 112 create:creative_motor[facing=up]
+setblock 22 201 112 create:encased_fan[facing=up]
+setblock 22 200 112 create:creative_motor[facing=up]
+summon minecraft:item 22.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 22.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 16 200 118 create:creative_motor[facing=east]
+fill 17 200 118 40 200 118 create:shaft[axis=x]
+# cell 48 -112
+setblock 48 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 -112 minecraft:oak_planks
+setblock 47 202 -112 minecraft:oak_planks
+setblock 48 202 -111 minecraft:oak_planks
+setblock 48 202 -113 minecraft:oak_planks
+setblock 48 201 -112 create:mechanical_bearing[facing=up]
+setblock 48 200 -112 create:creative_motor[facing=up]
+setblock 54 201 -112 create:encased_fan[facing=up]
+setblock 54 200 -112 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 -106 create:creative_motor[facing=east]
+fill 49 200 -106 72 200 -106 create:shaft[axis=x]
+# cell 48 -80
+setblock 48 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 -80 minecraft:oak_planks
+setblock 47 202 -80 minecraft:oak_planks
+setblock 48 202 -79 minecraft:oak_planks
+setblock 48 202 -81 minecraft:oak_planks
+setblock 48 201 -80 create:mechanical_bearing[facing=up]
+setblock 48 200 -80 create:creative_motor[facing=up]
+setblock 54 201 -80 create:encased_fan[facing=up]
+setblock 54 200 -80 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 -74 create:creative_motor[facing=east]
+fill 49 200 -74 72 200 -74 create:shaft[axis=x]
+# cell 48 -48
+setblock 48 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 -48 minecraft:oak_planks
+setblock 47 202 -48 minecraft:oak_planks
+setblock 48 202 -47 minecraft:oak_planks
+setblock 48 202 -49 minecraft:oak_planks
+setblock 48 201 -48 create:mechanical_bearing[facing=up]
+setblock 48 200 -48 create:creative_motor[facing=up]
+setblock 54 201 -48 create:encased_fan[facing=up]
+setblock 54 200 -48 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 -42 create:creative_motor[facing=east]
+fill 49 200 -42 72 200 -42 create:shaft[axis=x]
+# cell 48 -16
+setblock 48 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 -16 minecraft:oak_planks
+setblock 47 202 -16 minecraft:oak_planks
+setblock 48 202 -15 minecraft:oak_planks
+setblock 48 202 -17 minecraft:oak_planks
+setblock 48 201 -16 create:mechanical_bearing[facing=up]
+setblock 48 200 -16 create:creative_motor[facing=up]
+setblock 54 201 -16 create:encased_fan[facing=up]
+setblock 54 200 -16 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 -10 create:creative_motor[facing=east]
+fill 49 200 -10 72 200 -10 create:shaft[axis=x]
+# cell 48 16
+setblock 48 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 16 minecraft:oak_planks
+setblock 47 202 16 minecraft:oak_planks
+setblock 48 202 17 minecraft:oak_planks
+setblock 48 202 15 minecraft:oak_planks
+setblock 48 201 16 create:mechanical_bearing[facing=up]
+setblock 48 200 16 create:creative_motor[facing=up]
+setblock 54 201 16 create:encased_fan[facing=up]
+setblock 54 200 16 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 22 create:creative_motor[facing=east]
+fill 49 200 22 72 200 22 create:shaft[axis=x]
+# cell 48 48
+setblock 48 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 48 minecraft:oak_planks
+setblock 47 202 48 minecraft:oak_planks
+setblock 48 202 49 minecraft:oak_planks
+setblock 48 202 47 minecraft:oak_planks
+setblock 48 201 48 create:mechanical_bearing[facing=up]
+setblock 48 200 48 create:creative_motor[facing=up]
+setblock 54 201 48 create:encased_fan[facing=up]
+setblock 54 200 48 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 54 create:creative_motor[facing=east]
+fill 49 200 54 72 200 54 create:shaft[axis=x]
+# cell 48 80
+setblock 48 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 80 minecraft:oak_planks
+setblock 47 202 80 minecraft:oak_planks
+setblock 48 202 81 minecraft:oak_planks
+setblock 48 202 79 minecraft:oak_planks
+setblock 48 201 80 create:mechanical_bearing[facing=up]
+setblock 48 200 80 create:creative_motor[facing=up]
+setblock 54 201 80 create:encased_fan[facing=up]
+setblock 54 200 80 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 86 create:creative_motor[facing=east]
+fill 49 200 86 72 200 86 create:shaft[axis=x]
+# cell 48 112
+setblock 48 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 49 202 112 minecraft:oak_planks
+setblock 47 202 112 minecraft:oak_planks
+setblock 48 202 113 minecraft:oak_planks
+setblock 48 202 111 minecraft:oak_planks
+setblock 48 201 112 create:mechanical_bearing[facing=up]
+setblock 48 200 112 create:creative_motor[facing=up]
+setblock 54 201 112 create:encased_fan[facing=up]
+setblock 54 200 112 create:creative_motor[facing=up]
+summon minecraft:item 54.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 54.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 48 200 118 create:creative_motor[facing=east]
+fill 49 200 118 72 200 118 create:shaft[axis=x]
+# cell 80 -112
+setblock 80 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 -112 minecraft:oak_planks
+setblock 79 202 -112 minecraft:oak_planks
+setblock 80 202 -111 minecraft:oak_planks
+setblock 80 202 -113 minecraft:oak_planks
+setblock 80 201 -112 create:mechanical_bearing[facing=up]
+setblock 80 200 -112 create:creative_motor[facing=up]
+setblock 86 201 -112 create:encased_fan[facing=up]
+setblock 86 200 -112 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 -106 create:creative_motor[facing=east]
+fill 81 200 -106 104 200 -106 create:shaft[axis=x]
+# cell 80 -80
+setblock 80 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 -80 minecraft:oak_planks
+setblock 79 202 -80 minecraft:oak_planks
+setblock 80 202 -79 minecraft:oak_planks
+setblock 80 202 -81 minecraft:oak_planks
+setblock 80 201 -80 create:mechanical_bearing[facing=up]
+setblock 80 200 -80 create:creative_motor[facing=up]
+setblock 86 201 -80 create:encased_fan[facing=up]
+setblock 86 200 -80 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 -74 create:creative_motor[facing=east]
+fill 81 200 -74 104 200 -74 create:shaft[axis=x]
+# cell 80 -48
+setblock 80 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 -48 minecraft:oak_planks
+setblock 79 202 -48 minecraft:oak_planks
+setblock 80 202 -47 minecraft:oak_planks
+setblock 80 202 -49 minecraft:oak_planks
+setblock 80 201 -48 create:mechanical_bearing[facing=up]
+setblock 80 200 -48 create:creative_motor[facing=up]
+setblock 86 201 -48 create:encased_fan[facing=up]
+setblock 86 200 -48 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 -42 create:creative_motor[facing=east]
+fill 81 200 -42 104 200 -42 create:shaft[axis=x]
+# cell 80 -16
+setblock 80 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 -16 minecraft:oak_planks
+setblock 79 202 -16 minecraft:oak_planks
+setblock 80 202 -15 minecraft:oak_planks
+setblock 80 202 -17 minecraft:oak_planks
+setblock 80 201 -16 create:mechanical_bearing[facing=up]
+setblock 80 200 -16 create:creative_motor[facing=up]
+setblock 86 201 -16 create:encased_fan[facing=up]
+setblock 86 200 -16 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 -10 create:creative_motor[facing=east]
+fill 81 200 -10 104 200 -10 create:shaft[axis=x]
+# cell 80 16
+setblock 80 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 16 minecraft:oak_planks
+setblock 79 202 16 minecraft:oak_planks
+setblock 80 202 17 minecraft:oak_planks
+setblock 80 202 15 minecraft:oak_planks
+setblock 80 201 16 create:mechanical_bearing[facing=up]
+setblock 80 200 16 create:creative_motor[facing=up]
+setblock 86 201 16 create:encased_fan[facing=up]
+setblock 86 200 16 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 22 create:creative_motor[facing=east]
+fill 81 200 22 104 200 22 create:shaft[axis=x]
+# cell 80 48
+setblock 80 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 48 minecraft:oak_planks
+setblock 79 202 48 minecraft:oak_planks
+setblock 80 202 49 minecraft:oak_planks
+setblock 80 202 47 minecraft:oak_planks
+setblock 80 201 48 create:mechanical_bearing[facing=up]
+setblock 80 200 48 create:creative_motor[facing=up]
+setblock 86 201 48 create:encased_fan[facing=up]
+setblock 86 200 48 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 54 create:creative_motor[facing=east]
+fill 81 200 54 104 200 54 create:shaft[axis=x]
+# cell 80 80
+setblock 80 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 80 minecraft:oak_planks
+setblock 79 202 80 minecraft:oak_planks
+setblock 80 202 81 minecraft:oak_planks
+setblock 80 202 79 minecraft:oak_planks
+setblock 80 201 80 create:mechanical_bearing[facing=up]
+setblock 80 200 80 create:creative_motor[facing=up]
+setblock 86 201 80 create:encased_fan[facing=up]
+setblock 86 200 80 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 86 create:creative_motor[facing=east]
+fill 81 200 86 104 200 86 create:shaft[axis=x]
+# cell 80 112
+setblock 80 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 81 202 112 minecraft:oak_planks
+setblock 79 202 112 minecraft:oak_planks
+setblock 80 202 113 minecraft:oak_planks
+setblock 80 202 111 minecraft:oak_planks
+setblock 80 201 112 create:mechanical_bearing[facing=up]
+setblock 80 200 112 create:creative_motor[facing=up]
+setblock 86 201 112 create:encased_fan[facing=up]
+setblock 86 200 112 create:creative_motor[facing=up]
+summon minecraft:item 86.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 86.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 80 200 118 create:creative_motor[facing=east]
+fill 81 200 118 104 200 118 create:shaft[axis=x]
+# cell 112 -112
+setblock 112 202 -112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 -112 minecraft:oak_planks
+setblock 111 202 -112 minecraft:oak_planks
+setblock 112 202 -111 minecraft:oak_planks
+setblock 112 202 -113 minecraft:oak_planks
+setblock 112 201 -112 create:mechanical_bearing[facing=up]
+setblock 112 200 -112 create:creative_motor[facing=up]
+setblock 118 201 -112 create:encased_fan[facing=up]
+setblock 118 200 -112 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 -111.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 -106 create:creative_motor[facing=east]
+fill 113 200 -106 136 200 -106 create:shaft[axis=x]
+# cell 112 -80
+setblock 112 202 -80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 -80 minecraft:oak_planks
+setblock 111 202 -80 minecraft:oak_planks
+setblock 112 202 -79 minecraft:oak_planks
+setblock 112 202 -81 minecraft:oak_planks
+setblock 112 201 -80 create:mechanical_bearing[facing=up]
+setblock 112 200 -80 create:creative_motor[facing=up]
+setblock 118 201 -80 create:encased_fan[facing=up]
+setblock 118 200 -80 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 -79.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 -74 create:creative_motor[facing=east]
+fill 113 200 -74 136 200 -74 create:shaft[axis=x]
+# cell 112 -48
+setblock 112 202 -48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 -48 minecraft:oak_planks
+setblock 111 202 -48 minecraft:oak_planks
+setblock 112 202 -47 minecraft:oak_planks
+setblock 112 202 -49 minecraft:oak_planks
+setblock 112 201 -48 create:mechanical_bearing[facing=up]
+setblock 112 200 -48 create:creative_motor[facing=up]
+setblock 118 201 -48 create:encased_fan[facing=up]
+setblock 118 200 -48 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 -47.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 -42 create:creative_motor[facing=east]
+fill 113 200 -42 136 200 -42 create:shaft[axis=x]
+# cell 112 -16
+setblock 112 202 -16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 -16 minecraft:oak_planks
+setblock 111 202 -16 minecraft:oak_planks
+setblock 112 202 -15 minecraft:oak_planks
+setblock 112 202 -17 minecraft:oak_planks
+setblock 112 201 -16 create:mechanical_bearing[facing=up]
+setblock 112 200 -16 create:creative_motor[facing=up]
+setblock 118 201 -16 create:encased_fan[facing=up]
+setblock 118 200 -16 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 -15.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 -10 create:creative_motor[facing=east]
+fill 113 200 -10 136 200 -10 create:shaft[axis=x]
+# cell 112 16
+setblock 112 202 16 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 16 minecraft:oak_planks
+setblock 111 202 16 minecraft:oak_planks
+setblock 112 202 17 minecraft:oak_planks
+setblock 112 202 15 minecraft:oak_planks
+setblock 112 201 16 create:mechanical_bearing[facing=up]
+setblock 112 200 16 create:creative_motor[facing=up]
+setblock 118 201 16 create:encased_fan[facing=up]
+setblock 118 200 16 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 16.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 22 create:creative_motor[facing=east]
+fill 113 200 22 136 200 22 create:shaft[axis=x]
+# cell 112 48
+setblock 112 202 48 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 48 minecraft:oak_planks
+setblock 111 202 48 minecraft:oak_planks
+setblock 112 202 49 minecraft:oak_planks
+setblock 112 202 47 minecraft:oak_planks
+setblock 112 201 48 create:mechanical_bearing[facing=up]
+setblock 112 200 48 create:creative_motor[facing=up]
+setblock 118 201 48 create:encased_fan[facing=up]
+setblock 118 200 48 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 48.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 54 create:creative_motor[facing=east]
+fill 113 200 54 136 200 54 create:shaft[axis=x]
+# cell 112 80
+setblock 112 202 80 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 80 minecraft:oak_planks
+setblock 111 202 80 minecraft:oak_planks
+setblock 112 202 81 minecraft:oak_planks
+setblock 112 202 79 minecraft:oak_planks
+setblock 112 201 80 create:mechanical_bearing[facing=up]
+setblock 112 200 80 create:creative_motor[facing=up]
+setblock 118 201 80 create:encased_fan[facing=up]
+setblock 118 200 80 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 80.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 86 create:creative_motor[facing=east]
+fill 113 200 86 136 200 86 create:shaft[axis=x]
+# cell 112 112
+setblock 112 202 112 create:radial_chassis[axis=y,sticky_north=true,sticky_south=true,sticky_east=true,sticky_west=true]
+setblock 113 202 112 minecraft:oak_planks
+setblock 111 202 112 minecraft:oak_planks
+setblock 112 202 113 minecraft:oak_planks
+setblock 112 202 111 minecraft:oak_planks
+setblock 112 201 112 create:mechanical_bearing[facing=up]
+setblock 112 200 112 create:creative_motor[facing=up]
+setblock 118 201 112 create:encased_fan[facing=up]
+setblock 118 200 112 create:creative_motor[facing=up]
+summon minecraft:item 118.5 203 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 204 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 205 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+summon minecraft:item 118.5 206 112.5 {Item:{id:"minecraft:iron_ingot",count:1},Age:-32768,PickupDelay:32767}
+setblock 112 200 118 create:creative_motor[facing=east]
+fill 113 200 118 136 200 118 create:shaft[axis=x]
