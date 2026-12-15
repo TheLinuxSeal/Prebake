@@ -9,14 +9,14 @@
 #   tps / mspt  /tick sprint throughput, after a warm-up sprint of the same length
 #
 # Modes: knot, baked, baked-aot (a JDK AOT cache, recorded once by a training run of the same workload), and
-# native when graalmc native has built one. BENCH_MODES picks a subset, e.g. BENCH_MODES="baked native".
+# native when prebake native has built one. BENCH_MODES picks a subset, e.g. BENCH_MODES="baked native".
 # Runs are interleaved across modes. JAVA_OPTS (default "-Xms4G -Xmx4G") applies to every mode; the native
 # executable understands -Xms/-Xmx too.
 #
-# Needs a baked server (graalmc bake) and eula=true. On first use it builds a benchmark world, saved as
+# Needs a baked server (prebake bake) and eula=true. On first use it builds a benchmark world, saved as
 # <server-dir>/bench-template: 256 force-loaded chunks around 0,0 with villagers and cows. Every measured run
 # starts from a fresh copy of it. It also sets pause-when-empty-seconds very high in server.properties, so the
-# server keeps ticking without players. Results go to <server-dir>/graalmc-bench/.
+# server keeps ticking without players. Results go to <server-dir>/prebake-bench/.
 #
 # Mod-specific workloads (see scripts/bench-workloads/), as files of console commands, # for comments:
 #   BENCH_TEMPLATE_COMMANDS  run once while building the benchmark world, so their result is saved in it
@@ -29,13 +29,13 @@ runs=${2:-3}
 ticks=${3:-3000}
 export JAVA_OPTS=${JAVA_OPTS:--Xms4G -Xmx4G}
 
-out=$server/graalmc-bench
+out=$server/prebake-bench
 template=$server/bench-template
 level=$(sed -n 's/^level-name=//p' "$server/server.properties")
 level=${level:-world}
 results=$out/results.csv
 
-[ -x "$server/graalmc/run-server.sh" ] || { echo "not baked: run graalmc bake --server-dir $server first" >&2; exit 1; }
+[ -x "$server/prebake/run-server.sh" ] || { echo "not baked: run prebake bake --server-dir $server first" >&2; exit 1; }
 grep -q '^eula=true' "$server/eula.txt" 2>/dev/null || { echo "eula=true is not set in $server/eula.txt" >&2; exit 1; }
 mkdir -p "$out"
 
@@ -50,10 +50,10 @@ start_server() { # mode log
 
   case $mode in
     knot) (cd "$server" && exec java $JAVA_OPTS -jar fabric-server-launch.jar nogui) <"$fifo" >"$log" 2>&1 & ;;
-    baked) GRAALMC_AOT=off "$server/graalmc/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
-    baked-aot) GRAALMC_AOT=use "$server/graalmc/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
-    baked-aot-record) GRAALMC_AOT=record "$server/graalmc/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
-    native) "$server/graalmc/run-native.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    baked) PREBAKE_AOT=off "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    baked-aot) PREBAKE_AOT=use "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    baked-aot-record) PREBAKE_AOT=record "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    native) "$server/prebake/run-native.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     *) echo "unknown mode $mode" >&2; exit 2 ;;
   esac
 
@@ -165,12 +165,12 @@ run_once() { # mode index
 make_template
 
 default_modes="knot baked baked-aot"
-[ ! -x "$server/graalmc/run-native.sh" ] || default_modes="$default_modes native"
+[ ! -x "$server/prebake/run-native.sh" ] || default_modes="$default_modes native"
 modes=${BENCH_MODES:-$default_modes}
 
 if [[ " $modes " == *" baked-aot "* ]]; then
   echo "recording the JDK AOT cache (training run)"
-  rm -f "$server/graalmc/server.aot"
+  rm -f "$server/prebake/server.aot"
   rm -rf "${server:?}/$level"
   cp -a "$template" "$server/$level"
   start_server baked-aot-record "$out/aot-record.log"
@@ -178,7 +178,7 @@ if [[ " $modes " == *" baked-aot "* ]]; then
   send_file "${BENCH_RUN_COMMANDS:-}"
   sprint "$ticks" 1
   stop_server
-  [ -s "$server/graalmc/server.aot" ] || { echo "no AOT cache was written; see $out/aot-record.log" >&2; exit 1; }
+  [ -s "$server/prebake/server.aot" ] || { echo "no AOT cache was written; see $out/aot-record.log" >&2; exit 1; }
 fi
 
 echo "mode,run,wall_done_s,mc_done_s,tps,mspt" >"$results"

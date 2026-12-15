@@ -2,7 +2,7 @@ plugins {
     java
 }
 
-group = "graalmc"
+group = "prebake"
 version = "0.1.0-SNAPSHOT"
 
 val fabricLoaderVersion = providers.gradleProperty("fabricLoaderVersion").get()
@@ -30,7 +30,7 @@ dependencies {
     compileOnly("org.ow2.asm:asm:$asmVersion")
     compileOnly("org.ow2.asm:asm-tree:$asmVersion")
     compileOnly("org.ow2.asm:asm-commons:$asmVersion")
-    // Only for graalmc.nativeimage, which only native-image loads.
+    // Only for prebake.nativeimage, which only native-image loads.
     compileOnly("org.graalvm.sdk:nativeimage:$graalvmSdkVersion")
     compileOnly("net.fabricmc.fabric-api:fabric-api-base:$fabricApiBaseVersion") {
         isTransitive = false
@@ -58,12 +58,12 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 tasks.jar {
-    archiveFileName = "graalmc.jar"
+    archiveFileName = "prebake.jar"
     manifest {
         attributes(
-            "Main-Class" to "graalmc.cli.Main",
-            "Premain-Class" to "graalmc.baker.DefinedClassRecorder",
-            "Implementation-Title" to "GraalMC",
+            "Main-Class" to "prebake.cli.Main",
+            "Premain-Class" to "prebake.baker.DefinedClassRecorder",
+            "Implementation-Title" to "Prebake",
             "Implementation-Version" to project.version,
         )
     }
@@ -73,7 +73,7 @@ tasks.test {
     useJUnitPlatform()
 }
 
-// The client benchmark mod (bench-mod/, see its README section). Not part of graalmc.jar. It compiles against the
+// The client benchmark mod (bench-mod/, see its README section). Not part of prebake.jar. It compiles against the
 // game and Fabric Loader of a client install from scripts/setup-test-client.sh; 26.x is not obfuscated, so no
 // remapping is needed. `./gradlew benchMod [-PclientDir=run/client]` puts it in that install's mods folder.
 val benchClientDir = providers.gradleProperty("clientDir").orElse("run/client").map { layout.projectDirectory.dir(it) }
@@ -89,7 +89,7 @@ dependencies {
 }
 
 tasks.named<JavaCompile>("compileBenchModJava") {
-    // Minecraft 26.x class files need a Java 25 compiler to read; the mod itself targets 21 like graalmc.jar.
+    // Minecraft 26.x class files need a Java 25 compiler to read; the mod itself targets 21 like prebake.jar.
     javaCompiler = javaToolchains.compilerFor { languageVersion = JavaLanguageVersion.of(25) }
     options.compilerArgs.add("-Xlint:-classfile")
 }
@@ -98,6 +98,6 @@ tasks.register<Jar>("benchMod") {
     description = "Builds the client benchmark mod into the mods folder of -PclientDir (default run/client)."
     group = "build"
     from(benchModSources.output)
-    archiveFileName = "graalmc-bench.jar"
+    archiveFileName = "prebake-bench.jar"
     destinationDirectory = benchClientDir.map { it.dir("mods") }
 }

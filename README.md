@@ -1,4 +1,4 @@
-# GraalMC
+# Prebake
 
 Ahead-of-time processing for modded Minecraft. The first piece, the **mixin baker**, takes a Fabric dedicated
 server install and applies every class transformation Fabric would apply at runtime. That means entrypoint
@@ -7,7 +7,7 @@ runs the game from a plain class path, with **no Knot class loader and no runtim
 
 That is useful by itself (faster startup), and it is the prerequisite for the next steps: the JDK's AOT cache
 (Project Leyden) and GraalVM `native-image`, both of which need classes on the application class path in their
-final form. `graalmc native` (experimental) compiles a baked server into a native executable.
+final form. `prebake native` (experimental) compiles a baked server into a native executable.
 
 Status: early scaffold. Dedicated servers are tested with Fabric Loader 0.20.1 on:
 
@@ -22,8 +22,8 @@ Needs JDK 25 for Minecraft 26.x (JDK 21 for 1.20.5–1.21.x), `curl` and `jq`.
 ```sh
 ./gradlew jar
 scripts/setup-test-server.sh run/server          # Fabric server + test mods (does not accept the EULA)
-java -jar build/libs/graalmc.jar bake --server-dir run/server
-run/server/graalmc/run-server.sh                 # the baked server
+java -jar build/libs/prebake.jar bake --server-dir run/server
+run/server/prebake/run-server.sh                 # the baked server
 
 scripts/bench-server.sh run/server 5 3000        # Knot vs baked vs baked + AOT cache (needs eula=true)
 ```
@@ -32,7 +32,7 @@ The run scripts use the JDK's AOT cache (JDK 25+) on their own. The first launch
 writes it when the game exits, which adds a few seconds to that shutdown (about 13 s for the Create server's
 145 MB cache), and the script then stores it with a stamp of the JDK and `JAVA_OPTS` it was recorded with. Later
 launches use it as long as both are unchanged; otherwise the next launch records a new one, and a new bake deletes
-it. Ctrl+C during a recording launch still stops the game cleanly and keeps the cache. `GRAALMC_AOT=off`,
+it. Ctrl+C during a recording launch still stops the game cleanly and keeps the cache. `PREBAKE_AOT=off`,
 `record` or `use` forces a mode.
 
 The server stops at the EULA check until you set `eula=true` in `run/server/eula.txt` yourself. By then Fabric
@@ -44,8 +44,8 @@ sprint, starting every run from a fresh copy of that world. Mod-specific workloa
 for Sable on 1.21.1:
 
 ```sh
-GRAALMC_TEST_MODS="fabric-api sable" scripts/setup-test-server.sh run/server-1.21.1 1.21.1
-java -jar build/libs/graalmc.jar bake --server-dir run/server-1.21.1
+PREBAKE_TEST_MODS="fabric-api sable" scripts/setup-test-server.sh run/server-1.21.1 1.21.1
+java -jar build/libs/prebake.jar bake --server-dir run/server-1.21.1
 BENCH_TEMPLATE_COMMANDS=scripts/bench-workloads/sable-template.commands \
 BENCH_RUN_COMMANDS=scripts/bench-workloads/sable-run.commands \
   scripts/bench-server.sh run/server-1.21.1 5 600
@@ -56,8 +56,8 @@ contraptions, 64 fans with items hovering over them and about 1,900 kinetic bloc
 (`scripts/bench-workloads/make-create-template.sh` describes and generates it):
 
 ```sh
-GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-server.sh run/server-create 26.3
-java -jar build/libs/graalmc.jar bake --server-dir run/server-create
+PREBAKE_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-server.sh run/server-create 26.3
+java -jar build/libs/prebake.jar bake --server-dir run/server-create
 BENCH_TEMPLATE_COMMANDS=scripts/bench-workloads/create-template.commands \
 BENCH_RUN_COMMANDS=scripts/bench-workloads/create-run.commands \
   scripts/bench-server.sh run/server-create 5 3000
@@ -73,20 +73,20 @@ the launcher does on your OS (inherited versions, library rules, JVM and game ar
 ```sh
 ./gradlew jar
 scripts/setup-test-client.sh run/client 26.4 0.20.1   # vanilla client, libraries, assets (~600 MB), Fabric, 8 mods
-java -jar build/libs/graalmc.jar bake --client-dir run/client
-run/client/graalmc/run-client-knot.sh                 # normal Fabric, for comparison
-run/client/graalmc/run-client.sh                      # the baked client
-run/client/graalmc/run-client.sh --quickPlaySingleplayer "New World"   # extra game arguments are appended
+java -jar build/libs/prebake.jar bake --client-dir run/client
+run/client/prebake/run-client-knot.sh                 # normal Fabric, for comparison
+run/client/prebake/run-client.sh                      # the baked client
+run/client/prebake/run-client.sh --quickPlaySingleplayer "New World"   # extra game arguments are appended
 ```
 
 Test mods: Fabric API, Sodium, Lithium, FerriteCore, Iris, ImmediatelyFast, EntityCulling and Mod Menu
-(`GRAALMC_TEST_MODS` overrides them). Both scripts launch **offline**, as a player named `Player` (`bake
+(`PREBAKE_TEST_MODS` overrides them). Both scripts launch **offline**, as a player named `Player` (`bake
 --username` changes it) with a dummy access token, as mod development environments do: singleplayer works, online
 servers do not. Without `JAVA_OPTS` they use the launcher's default JVM options for the version (ZGC, 25% of RAM
 up to 4 GB on 26.4). `scripts/with-headless-display.sh <command>` runs either one on a private Xvnc display with
 software OpenGL, for machines without a screen.
 
-On NixOS, start either script through `nix-shell --run run/client/graalmc/run-client.sh` (`shell.nix` puts OpenGL,
+On NixOS, start either script through `nix-shell --run run/client/prebake/run-client.sh` (`shell.nix` puts OpenGL,
 Vulkan, X11/Wayland, audio and udev libraries on `LD_LIBRARY_PATH`; without it LWJGL finds no OpenGL and the game
 crashes with "There is no OpenGL context management API available").
 
@@ -96,35 +96,35 @@ matching GLX visual for the game, and Minecraft skips CPU Vulkan devices).
 
 #### Client benchmark
 
-`bench-mod/` is a small client mod for measuring. It does nothing unless `GRAALMC_BENCH_WORLD` is set. Then it:
+`bench-mod/` is a small client mod for measuring. It does nothing unless `PREBAKE_BENCH_WORLD` is set. Then it:
 
 1. Records when Fabric starts running mods, the first frame, and the first title screen (resources loaded), all from
    process start.
-2. Copies that world (a folder name in `saves/`) to `saves/graalmc-bench-copy` and opens the copy. Every run starts
+2. Copies that world (a folder name in `saves/`) to `saves/prebake-bench-copy` and opens the copy. Every run starts
    from the same saved state, with the player where the world was saved, so put the player where you want to measure
    and save & quit. It times the join until the loading screen closes.
-3. Records every frame time for `GRAALMC_BENCH_SETTLE` seconds (default 20; chunks are still being built) and then
-   `GRAALMC_BENCH_MEASURE` seconds (default 40), standing still.
-4. Appends one JSON line per run to `graalmc-bench/results.jsonl` (startup marks, join time, average FPS,
+3. Records every frame time for `PREBAKE_BENCH_SETTLE` seconds (default 20; chunks are still being built) and then
+   `PREBAKE_BENCH_MEASURE` seconds (default 40), standing still.
+4. Appends one JSON line per run to `prebake-bench/results.jsonl` (startup marks, join time, average FPS,
    frame-time percentiles and GC counts for both windows, settings) and writes the frame times to
-   `graalmc-bench/frames/*.csv`, then quits.
+   `prebake-bench/frames/*.csv`, then quits.
 
 For the run it turns off the frame limit, VSync, pause on lost focus and the 30 FPS cap the game applies after a
-minute without input, and puts the options back before quitting (`GRAALMC_BENCH_UNCAP=0` keeps the frame limit and
+minute without input, and puts the options back before quitting (`PREBAKE_BENCH_UNCAP=0` keeps the frame limit and
 VSync). It uses one mixin, a call at the start of each frame, so it is baked like any other mod.
 
 `scripts/bench-client.sh` runs it on Knot, baked, and baked with a JDK AOT cache (recorded in one training run
 first), rotating the order each round, and prints medians:
 
 ```sh
-./gradlew benchMod -PclientDir=run/client             # builds graalmc-bench.jar into run/client/mods
-java -jar build/libs/graalmc.jar bake --client-dir run/client   # bake again: the mod set changed
+./gradlew benchMod -PclientDir=run/client             # builds prebake-bench.jar into run/client/mods
+java -jar build/libs/prebake.jar bake --client-dir run/client   # bake again: the mod set changed
 scripts/bench-client.sh run/client "New World" 5      # 5 runs per mode; extra args go to the game,
                                                       # e.g. --width 1920 --height 1080 (default 854x480)
-scripts/bench-client.sh --summary run/client/graalmc-bench/<time>   # the table again
+scripts/bench-client.sh --summary run/client/prebake-bench/<time>   # the table again
 ```
 
-The same with the Create Fly pack: `GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)"
+The same with the Create Fly pack: `PREBAKE_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)"
 scripts/setup-test-client.sh run/client-create 26.3`, then the steps above with `run/client-create`.
 
 The mod compiles against the game jar in the client install (26.x is not obfuscated, so it needs no Loom or
@@ -240,8 +240,8 @@ load and link (57,699 in the bake, against 51,307).
 
 ## How it works
 
-`graalmc bake` starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
-directory) with `graalmc.baker.BakerMain` as the main class:
+`prebake bake` starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
+directory) with `prebake.baker.BakerMain` as the main class:
 
 1. **Initialize Knot without launching the game** (`KnotSession`): Fabric locates the game, resolves mods, loads
    class tweakers and bootstraps Mixin exactly as for a real launch. Mods' `preLaunch` entrypoints run here.
@@ -253,7 +253,7 @@ directory) with `graalmc.baker.BakerMain` as the main class:
    that mixin tooling defined while applying mixins (MixinExtras' `LocalRef` implementations) are taken from a
    Java agent that records class definitions in the bake JVM (`DefinedClassRecorder`). Anything still missing is
    reported.
-5. **Write the output** (`BakeOutput`), in `<server>/graalmc/` by default:
+5. **Write the output** (`BakeOutput`), in `<server>/prebake/` by default:
    - `overlay.jar`: changed and generated classes; first on the class path, so they shadow the originals
    - `unsigned/`: unsigned copies of every signed jar on Knot's class path. The JVM rejects a package whose
      classes have different signers; Knot never passes certificates, but on a flat class path the unsigned overlay
@@ -262,7 +262,7 @@ directory) with `graalmc.baker.BakerMain` as the main class:
    - `server.args`, `run-server.sh`: the flat class path and launch script
    - `bake.properties`: the mod set that was baked; `bake-report.txt`: counts, warnings, failures
 
-At runtime, `graalmc.runtime.BakedLauncher` replaces Knot as Fabric's `FabricLauncher`. It follows `Knot.init`
+At runtime, `prebake.runtime.BakedLauncher` replaces Knot as Fabric's `FabricLauncher`. It follows `Knot.init`
 minus the class loader and transformers, so Fabric Loader still discovers mods, runs entrypoints and serves its API.
 It refuses to start if the mod set differs from the bake, or if the bake was incomplete.
 
@@ -285,24 +285,24 @@ engine runs through JNI) with GraalVM Community 25.6.5.1.
 
 ```sh
 # 1. Training run: the baked server under GraalVM's tracing agent, which records the reflection, resource, JNI
-#    and foreign-function use native-image cannot see on its own (merged into graalmc/native/agent-config).
+#    and foreign-function use native-image cannot see on its own (merged into prebake/native/agent-config).
 scripts/native-trace.sh run/server /path/to/graalvm        # scripted: starts, exercises from the console, stops
 #    or by hand (join it, play, then 'stop'):
-GRAALMC_TRACE=1 JAVA=/path/to/graalvm/bin/java run/server/graalmc/run-server.sh
+PREBAKE_TRACE=1 JAVA=/path/to/graalvm/bin/java run/server/prebake/run-server.sh
 
 # 2. Build (about 2.5 minutes and 19 GB of RAM at peak on an 18-core machine; a 120 MB executable).
-java -jar build/libs/graalmc.jar native --server-dir run/server --graalvm /path/to/graalvm
+java -jar build/libs/prebake.jar native --server-dir run/server --graalvm /path/to/graalvm
 
 # 3. Run. Mod jars and the game jar stay in use: Fabric Loader reads metadata and resources from them.
-run/server/graalmc/run-native.sh
+run/server/prebake/run-native.sh
 ```
 
-What it takes, beyond the tracing agent's metadata (`graalmc.nativeimage`, `graalmc native`):
+What it takes, beyond the tracing agent's metadata (`prebake.nativeimage`, `prebake native`):
 
 - **Code sources.** Fabric Loader identifies jars by asking a class's protection domain or a resource URL where it
   came from. In an image the answer is the executable, or nothing. Substitutions of `UrlUtil.getCodeSource` and
   `ManifestUtil.readManifest(Class)` look the name up on the class path the image was built from, which the run
-  script passes as `-Dgraalmc.classPath`. The launcher also sets `java.home` (Fabric registers the runtime as the
+  script passes as `-Dprebake.classPath`. The launcher also sets `java.home` (Fabric registers the runtime as the
   `java` mod at that path).
 - **Fabric API's event invokers.** Fabric API for 26.x generates a class per event (loop invokers, then unrolled
   ones with listeners as JIT constants) and loads them as hidden classes; an image cannot define classes. A
@@ -340,7 +340,7 @@ training run and build.
 - **`preLaunch` entrypoints run during the bake** (as they would on a real launch), so they can have side effects.
 - **Only the mods above have been tried.**
 - **The JDK AOT cache needs `-XX:-AOTClassLinking`** on the OpenJDK 25.0.5 build used here: with class linking
-  on, the JVM crashed while writing the cache. The run script adds the flag; `GRAALMC_AOT_LINKING=1` removes it.
+  on, the JVM crashed while writing the cache. The run script adds the flag; `PREBAKE_AOT_LINKING=1` removes it.
 
 ## Roadmap
 

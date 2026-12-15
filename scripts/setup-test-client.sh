@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Sets up a Fabric client to try graalmc bake on, in the Minecraft launcher's directory layout (versions/,
+# Sets up a Fabric client to try prebake bake on, in the Minecraft launcher's directory layout (versions/,
 # libraries/, assets/, mods/): what the launcher plus the Fabric installer would leave in a game directory.
 #
 #   scripts/setup-test-client.sh [dir] [minecraft-version] [loader-version]
 #
 # Defaults: run/client, and the latest stable Minecraft and Fabric Loader versions Fabric knows.
-# Mods: $GRAALMC_TEST_MODS (Modrinth project slugs), default
+# Mods: $PREBAKE_TEST_MODS (Modrinth project slugs), default
 #   "fabric-api sodium lithium ferrite-core iris immediatelyfast entityculling modmenu".
-# GRAALMC_SKIP_ASSETS=1 skips the ~500 MB of sounds and languages (the game runs without them, with warnings).
+# PREBAKE_SKIP_ASSETS=1 skips the ~500 MB of sounds and languages (the game runs without them, with warnings).
 #
 # Everything is checked against the SHA-1 (Mojang, Fabric) or SHA-512 (Modrinth) its source publishes. Re-running
 # skips files that are already there and re-downloads any that fail the check.
@@ -16,13 +16,13 @@ set -euo pipefail
 dir=${1:-run/client}
 mc=${2:-}
 loader=${3:-}
-mods=${GRAALMC_TEST_MODS:-fabric-api sodium lithium ferrite-core iris immediatelyfast entityculling modmenu}
+mods=${PREBAKE_TEST_MODS:-fabric-api sodium lithium ferrite-core iris immediatelyfast entityculling modmenu}
 
 mojang_manifest=https://piston-meta.mojang.com/mc/game/version_manifest_v2.json
 mojang_resources=https://resources.download.minecraft.net
 meta=https://meta.fabricmc.net/v2
 modrinth=https://api.modrinth.com/v2
-user_agent="graalmc-test-setup"
+user_agent="prebake-test-setup"
 
 # macOS has shasum instead of the coreutils tools.
 if ! command -v sha1sum >/dev/null && command -v shasum >/dev/null; then
@@ -119,7 +119,7 @@ echo "  Fabric profile $profile and $(wc -l <"$lists/fabric") libraries"
 download_all "$lists/fabric"
 
 # Assets: sounds, languages and other files outside the client jar.
-if [ "${GRAALMC_SKIP_ASSETS:-0}" != 1 ]; then
+if [ "${PREBAKE_SKIP_ASSETS:-0}" != 1 ]; then
   index_id=$(jq -r .assetIndex.id "$version_json")
   index="$dir/assets/indexes/$index_id.json"
   jq -r --arg path "$index" '"\(.assetIndex.sha1) \(.assetIndex.url) \($path)"' "$version_json" >"$lists/index"
@@ -164,9 +164,9 @@ cat <<EOF
 
 Done. Next:
   ./gradlew jar
-  java -jar build/libs/graalmc.jar bake --client-dir $dir
-  $dir/graalmc/run-client.sh
+  java -jar build/libs/prebake.jar bake --client-dir $dir
+  $dir/prebake/run-client.sh
 
 For comparison, the same client on Knot (normal Fabric), written by the bake:
-  $dir/graalmc/run-client-knot.sh
+  $dir/prebake/run-client-knot.sh
 EOF

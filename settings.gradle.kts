@@ -1,1 +1,1 @@
-rootProject.name = "graalmc"
+rootProject.name = "prebake"

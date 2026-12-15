@@ -5,16 +5,16 @@
 #   scripts/bench-client.sh --summary <results-dir>
 #
 # <client-dir> is an install from setup-test-client.sh with the bench mod (./gradlew benchMod -PclientDir=<client-dir>),
-# baked after the mod was added (graalmc bake --client-dir <client-dir>). <world> is a world's folder name in
+# baked after the mod was added (prebake bake --client-dir <client-dir>). <world> is a world's folder name in
 # <client-dir>/saves: each run opens a fresh copy, with the player where the world was saved. Game args go to every run,
 # e.g. --width 1920 --height 1080 (the default window is 854x480).
 #
-# Environment: GRAALMC_BENCH_SETTLE and GRAALMC_BENCH_MEASURE (seconds after joining, default 20 and 40),
-# GRAALMC_BENCH_MODES (default "knot baked baked+aot"), GRAALMC_BENCH_TIMEOUT (seconds per run, default 900),
+# Environment: PREBAKE_BENCH_SETTLE and PREBAKE_BENCH_MEASURE (seconds after joining, default 20 and 40),
+# PREBAKE_BENCH_MODES (default "knot baked baked+aot"), PREBAKE_BENCH_TIMEOUT (seconds per run, default 900),
 # JAVA_OPTS (replaces the launcher's default JVM options in every mode).
 set -euo pipefail
 
-modes=${GRAALMC_BENCH_MODES:-knot baked baked+aot}
+modes=${PREBAKE_BENCH_MODES:-knot baked baked+aot}
 
 summary() {
   jq -rs --arg modes "$modes" '
@@ -71,9 +71,9 @@ game_args=("$@")
 
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 [[ $runs =~ ^[1-9][0-9]*$ ]] || { echo "runs-per-mode must be a positive number, not $runs" >&2; exit 2; }
-[ -x "$dir/graalmc/run-client.sh" ] && [ -x "$dir/graalmc/run-client-knot.sh" ] \
-  || { echo "no baked client in $dir/graalmc: run graalmc bake --client-dir $1 first" >&2; exit 1; }
-compgen -G "$dir/mods/graalmc-bench*.jar" >/dev/null \
+[ -x "$dir/prebake/run-client.sh" ] && [ -x "$dir/prebake/run-client-knot.sh" ] \
+  || { echo "no baked client in $dir/prebake: run prebake bake --client-dir $1 first" >&2; exit 1; }
+compgen -G "$dir/mods/prebake-bench*.jar" >/dev/null \
   || { echo "the bench mod is not in $dir/mods: run ./gradlew benchMod -PclientDir=$1, then bake again" >&2; exit 1; }
 [ -f "$dir/saves/$world/level.dat" ] \
   || { echo "no world folder '$world' in $dir/saves (use the folder name, not the name shown in game)" >&2; exit 1; }
@@ -81,18 +81,18 @@ for mode in $modes; do
   case $mode in knot|baked|baked+aot) ;; *) echo "unknown mode $mode (knot, baked, baked+aot)" >&2; exit 2 ;; esac
 done
 
-out=$dir/graalmc-bench/$(date -u +%Y%m%d-%H%M%S)
+out=$dir/prebake-bench/$(date -u +%Y%m%d-%H%M%S)
 mkdir -p "$out/logs"
-export GRAALMC_BENCH_WORLD=$world GRAALMC_BENCH_OUT=$out
+export PREBAKE_BENCH_WORLD=$world PREBAKE_BENCH_OUT=$out
 echo "[bench] results in $out"
 
 # run <label> <log name> <env...> -- : one game run; returns non-zero if it did not exit cleanly.
 run() {
-  local label=$1 log=$out/logs/$2.log script=$dir/graalmc/run-client.sh
+  local label=$1 log=$out/logs/$2.log script=$dir/prebake/run-client.sh
   shift 2
-  [ "$label" = knot ] && script=$dir/graalmc/run-client-knot.sh
+  [ "$label" = knot ] && script=$dir/prebake/run-client-knot.sh
   local start=$SECONDS status=0
-  env GRAALMC_BENCH_LABEL="$label" "$@" timeout "${GRAALMC_BENCH_TIMEOUT:-900}" "$script" ${game_args[@]+"${game_args[@]}"} >"$log" 2>&1 || status=$?
+  env PREBAKE_BENCH_LABEL="$label" "$@" timeout "${PREBAKE_BENCH_TIMEOUT:-900}" "$script" ${game_args[@]+"${game_args[@]}"} >"$log" 2>&1 || status=$?
   local line
   line=$(grep -F "[$label] title screen" "$log" | tail -1 | sed -E 's/^.*(\[[^]]*\] title screen)/\1/; s/; results in .*//' || true)
   if [ "$status" -eq 0 ] && [ -n "$line" ]; then
@@ -105,9 +105,9 @@ run() {
 
 if [[ " $modes " == *" baked+aot "* ]]; then
   # A fresh cache each time: one recorded for an older bake or JDK would be rejected or stale.
-  rm -f "$dir/graalmc/client.aot"
+  rm -f "$dir/prebake/client.aot"
   echo "[bench] training run for the AOT cache (the JDK writes it on exit)"
-  if ! run aot-training aot-training GRAALMC_AOT=record || [ ! -f "$dir/graalmc/client.aot" ]; then
+  if ! run aot-training aot-training PREBAKE_AOT=record || [ ! -f "$dir/prebake/client.aot" ]; then
     echo "[bench] no AOT cache was written; skipping baked+aot" >&2
     modes=${modes//baked+aot/}
   fi
@@ -121,8 +121,8 @@ for (( round = 1; round <= runs; round++ )); do
     mode=${order[$(( (i + round - 1) % ${#order[@]} ))]}
     case $mode in
       knot) run knot "knot-$round" || true ;;
-      baked) run baked "baked-$round" GRAALMC_AOT=off || true ;;
-      baked+aot) run baked+aot "baked+aot-$round" GRAALMC_AOT=use || true ;;
+      baked) run baked "baked-$round" PREBAKE_AOT=off || true ;;
+      baked+aot) run baked+aot "baked+aot-$round" PREBAKE_AOT=use || true ;;
     esac
   done
 done

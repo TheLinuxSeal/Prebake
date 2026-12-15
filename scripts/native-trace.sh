@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Training run for `graalmc native`: starts the baked server under GraalVM's tracing agent, exercises it from the
+# Training run for `prebake native`: starts the baked server under GraalVM's tracing agent, exercises it from the
 # console and stops it. The agent merges the reflection, resource, JNI and proxy use it saw into
-# <server-dir>/graalmc/native/agent-config, which `graalmc native` compiles in.
+# <server-dir>/prebake/native/agent-config, which `prebake native` compiles in.
 #
 #   scripts/native-trace.sh <server-dir> [graalvm-dir]      (graalvm-dir defaults to $GRAALVM_HOME)
 #   TRACE_COMMANDS="a.commands b.commands"                   extra console commands to run, e.g. a mod's
 #                                                            workload (one command per line, # comments)
 #
 # A console-only run cannot exercise player connections (login, chunk sending, encryption): for those, also join
-# the server during a manual run (GRAALMC_TRACE=1 JAVA=<graalvm>/bin/java <server-dir>/graalmc/run-server.sh).
+# the server during a manual run (PREBAKE_TRACE=1 JAVA=<graalvm>/bin/java <server-dir>/prebake/run-server.sh).
 set -euo pipefail
 
 if [ "$#" -lt 1 ]; then
@@ -21,15 +21,15 @@ graalvm=${2:-${GRAALVM_HOME:-}}
 [ -n "$graalvm" ] || { echo "pass a GraalVM directory or set GRAALVM_HOME" >&2; exit 2; }
 [ -x "$graalvm/bin/java" ] || { echo "no java in $graalvm/bin" >&2; exit 2; }
 graalvm=$(cd "$graalvm" && pwd) # run-server.sh changes directory
-bake_dir="$server_dir/graalmc"
-[ -x "$bake_dir/run-server.sh" ] || { echo "no bake in $bake_dir; run graalmc bake first" >&2; exit 2; }
+bake_dir="$server_dir/prebake"
+[ -x "$bake_dir/run-server.sh" ] || { echo "no bake in $bake_dir; run prebake bake first" >&2; exit 2; }
 
 mkdir -p "$bake_dir/native"
 log="$bake_dir/native/trace-$(date +%Y%m%d-%H%M%S).log"
 fifo=$(mktemp -u)
 mkfifo "$fifo"
 
-GRAALMC_TRACE=1 JAVA="$graalvm/bin/java" "$bake_dir/run-server.sh" nogui <"$fifo" >"$log" 2>&1 &
+PREBAKE_TRACE=1 JAVA="$graalvm/bin/java" "$bake_dir/run-server.sh" nogui <"$fifo" >"$log" 2>&1 &
 pid=$!
 exec 3>"$fifo"
 rm "$fifo"

@@ -2,8 +2,8 @@
 # a plain `java` launch fails with "There is no OpenGL context management API available" (LWJGL finds no libGL/EGL).
 # This shell sets LD_LIBRARY_PATH the way nixpkgs' launcher packages (Prism) do:
 #
-#   nix-shell --run run/client/graalmc/run-client-knot.sh
-#   nix-shell --run run/client/graalmc/run-client.sh
+#   nix-shell --run run/client/prebake/run-client-knot.sh
+#   nix-shell --run run/client/prebake/run-client.sh
 #
 # OpenGL/EGL and Vulkan (LWJGL), X11 and Wayland (SDL3), audio backends (OpenAL Soft), udev (OSHI, controllers),
 # flite (narrator), plus /run/opengl-driver/lib for the system's GPU driver.

@@ -1,6 +1,6 @@
 # Create Fly pack for Minecraft 26.3 (Fabric), as Modrinth project slugs for the setup scripts:
-#   GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-server.sh run/server-create 26.3 0.20.1
-#   GRAALMC_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-client.sh run/client-create 26.3 0.20.1
+#   PREBAKE_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-server.sh run/server-create 26.3 0.20.1
+#   PREBAKE_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)" scripts/setup-test-client.sh run/client-create 26.3 0.20.1
 # None of these has a 26.4 build yet. Steam 'n' Rails is chaevsfe's Unofficial Port (the Continued port is the same
 # mod and would conflict; Blocks & Bogies and most add-ons here are built against the Unofficial Port).
 fabric-api

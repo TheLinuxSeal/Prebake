@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Sets up a Fabric dedicated server to try graalmc bake on: vanilla server + Fabric Loader + mixin-heavy mods.
+# Sets up a Fabric dedicated server to try prebake bake on: vanilla server + Fabric Loader + mixin-heavy mods.
 #
 #   scripts/setup-test-server.sh [dir] [minecraft-version] [loader-version]
 #
 # Defaults: run/server, and the latest stable Minecraft and Fabric Loader versions Fabric knows.
-# Mods: $GRAALMC_TEST_MODS (Modrinth project slugs), default "fabric-api lithium ferrite-core krypton servercore".
+# Mods: $PREBAKE_TEST_MODS (Modrinth project slugs), default "fabric-api lithium ferrite-core krypton servercore".
 #
 # This does not accept Minecraft's EULA. Until you set eula=true in <dir>/eula.txt yourself, the server
 # (baked or not) stops at the EULA check, after Fabric and the mods have initialized and the game has bootstrapped.
@@ -13,11 +13,11 @@ set -euo pipefail
 dir=${1:-run/server}
 mc=${2:-}
 loader=${3:-}
-mods=${GRAALMC_TEST_MODS:-fabric-api lithium ferrite-core krypton servercore}
+mods=${PREBAKE_TEST_MODS:-fabric-api lithium ferrite-core krypton servercore}
 
 meta=https://meta.fabricmc.net/v2
 modrinth=https://api.modrinth.com/v2
-user_agent="graalmc-test-setup"
+user_agent="prebake-test-setup"
 
 # macOS has shasum instead of the coreutils tools.
 if ! command -v sha1sum >/dev/null && command -v shasum >/dev/null; then
@@ -71,8 +71,8 @@ cat <<EOF
 
 Done. Next:
   ./gradlew jar
-  java -jar build/libs/graalmc.jar bake --server-dir $dir
-  $dir/graalmc/run-server.sh
+  java -jar build/libs/prebake.jar bake --server-dir $dir
+  $dir/prebake/run-server.sh
 
 For comparison, the same server on Knot (normal Fabric):
   (cd $dir && java -jar fabric-server-launch.jar nogui)
