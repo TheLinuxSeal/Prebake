@@ -164,9 +164,24 @@ saved 48-block jenga towers plus a 216-body grid dropped right before each sprin
 The native executable ticks 1.33× slower here (59.6–65.1 ms), less than on 26.4 because much of the tick is Sable's
 physics engine, which is native code either way.
 
-Tick times of the three JVM modes are within run-to-run noise in both setups (2.13–2.38 ms on 26.4; 47.4–49.3 ms
-with Sable; an earlier Sable run landed either near 45 or near 48.4 ms in every mode): the bytecode is the same, so
-the JIT produces the same code. The gain is startup. The JDK's AOT cache barely helps Knot (7.7 s → 7.1 s to the EULA check in an
+Minecraft 26.3, the Create Fly pack (18 mods from `scripts/packs/create-fly.txt`, 67 counting embedded libraries),
+64 rotating bearing contraptions, 64 fans with items hovering over them and about 1,900 kinetic block entities
+(`scripts/bench-workloads/make-create-template.sh`), 3000-tick sprints:
+
+| Mode | JVM start → "Done" | ms/tick |
+|---|---|---|
+| Fabric (Knot) | 17.91 s | 7.25 |
+| Baked | 14.91 s (−17%) | 7.32 |
+| Baked + JDK AOT cache | 12.37 s (−31%) | 7.43 |
+
+The ranges do not overlap (17.6–18.1 s, 14.6–15.2 s, 12.2–12.6 s). The gain is smaller in percent than on 26.4 but
+similar in seconds (3.0 s baked, 5.5 s with the cache; 2.6 s and 4.2 s on 26.4): the pack does about as much Mixin
+work (450 classes changed by Mixin, against 428) and spends more of its startup on loading data (6,549 advancements,
+recipes) and on REI's recipe displays, which baking does not touch.
+
+Tick times of the three JVM modes are within run-to-run noise in every setup (2.13–2.38 ms on 26.4; 47.4–49.3 ms
+with Sable, where an earlier run landed either near 45 or near 48.4 ms in every mode; 7.09–7.70 ms with Create, plus
+one 8.23 ms run with the AOT cache): the bytecode is the same, so the JIT produces the same code. The gain is startup. The JDK's AOT cache barely helps Knot (7.7 s → 7.1 s to the EULA check in an
 earlier test), because classes from custom class loaders are not cached; baking moves them to the application
 class loader, where the cache applies.
 
@@ -197,6 +212,27 @@ the first time, and Knot runs each of them through Mixin as it loads.
 Percentiles are frame times shown as FPS (p98 = 1000 / 98th-percentile frame time in ms). Frame rates are the same
 within noise: average FPS of single runs spread over 465–505 in every mode, and no mode had a frame over 50 ms once
 loading was done. As on the server, the game runs the same code once loaded.
+
+The Create Fly pack on Minecraft 26.3 (75 mods counting embedded libraries), same machine and settings, a 3798×2118
+window:
+
+| Mode | Process start → title screen | World join | Title + join |
+|---|---|---|---|
+| Fabric (Knot) | 32.22 s | 6.96 s | 39.2 s |
+| Baked | 28.60 s (−11%) | 6.50 s (−7%) | 35.1 s (−10%) |
+| Baked + JDK AOT cache | 23.45 s (−27%) | 5.49 s (−21%) | 28.9 s (−26%) |
+
+| Mode | Loading: avg FPS | Loading: p99.5 | Steady: avg FPS | Steady: p50 | Steady: p98 | Steady: p99.5 |
+|---|---|---|---|---|---|---|
+| Fabric (Knot) | 116 | 27 | 162 | 208 | 66 | 54 |
+| Baked | 120 | 27 | 164 | 213 | 66 | 55 |
+| Baked + JDK AOT cache | 118 | 26 | 169 | 221 | 68 | 57 |
+
+Again no overlap in startup (title screen in 31.1–36.7 s, 27.3–29.6 s and 23.0–24.7 s; world join in 6.7–7.4 s,
+6.2–6.7 s and 5.3–5.6 s), and frame rates within noise (single runs at 140–176 average FPS in every mode). Baking
+saves about as many seconds as with the eight test mods (3.6 s to the title screen, against 4.2 s), a smaller share
+of a longer startup. The AOT cache saves more (8.8 s, against 6.5 s), probably because the pack has more classes to
+load and link (57,699 in the bake, against 51,307).
 
 ## How it works
 
@@ -289,7 +325,8 @@ training run and build.
 
 ## Known gaps
 
-- **Clients have been tried with one mod set**, the eight test mods on 26.4, on one machine.
+- **Clients have been tried with two mod sets** (the eight test mods on 26.4, the Create Fly pack on 26.3), on one
+  machine.
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
   (`setAllowedPrefixes` / `setValidParentClassPath` are no-ops); other-side classes are not blocked at load time
   (Knot throws for them); a game class duplicated in a loader library resolves to whichever comes first.
