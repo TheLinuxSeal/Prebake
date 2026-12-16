@@ -1,0 +1,156 @@
+package prebake.neoforge;
+
+import java.lang.instrument.Instrumentation;
+import java.lang.reflect.Method;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.BiFunction;
+
+import org.objectweb.asm.Type;
+import org.objectweb.asm.tree.ClassNode;
+
+import prebake.agent.BakeRecord;
+import prebake.agent.Log;
+import prebake.runtime.MixinPlugins;
+import prebake.util.EncodedArgs;
+
+/**
+ * What NeoForge's patched classes call (see {@link NeoForgePatcher}), by reflection through the system class loader.
+ * Set up by the agent in {@code premain}, so before any of it runs.
+ */
+public final class Hooks {
+    enum Mode { BAKE, BAKED }
+
+    private static volatile Mode mode;
+    private static volatile Path bakeDir;
+    private static volatile String side;
+    private static volatile Instrumentation instrumentation;
+    private static volatile BakedClasses bakedClasses;
+    private static volatile boolean targetStarted;
+    /** The fingerprint a background bake records its result for, or null. */
+    private static volatile String recordFor;
+
+    private Hooks() {
+    }
+
+    static void setUp(Mode mode, Path bakeDir, String side, Instrumentation instrumentation) {
+        Hooks.mode = mode;
+        Hooks.bakeDir = bakeDir;
+        Hooks.side = side;
+        Hooks.instrumentation = instrumentation;
+    }
+
+    static void recordFor(String fingerprint) {
+        recordFor = fingerprint;
+    }
+
+    /** Tells the agent how the background bake for {@code fingerprint} went (as {@code prebake.baker.AgentBakeMain}). */
+    static void record(Path dir, String fingerprint, int status) {
+        try {
+            if (status == 0) {
+                BakeRecord.succeeded(dir, fingerprint);
+                Log.info("the next launch starts the baked game");
+            } else {
+                BakeRecord.failed(dir, fingerprint);
+                Log.info("bake failed; the agent tries again when mods change");
+            }
+        } catch (Exception e) {
+            Log.warn("cannot record the bake result", e);
+        } finally {
+            BakeRecord.releaseLock(dir);
+        }
+    }
+
+    /**
+     * For {@code TransformingClassLoader}'s static initializer: the baked classes, or null to let ModLauncher
+     * transform as usual (not a baked launch, or the bake cannot be read).
+     */
+    public static BiFunction<String, byte[], byte[]> classBytes() {
+        if (mode != Mode.BAKED) return null;
+
+        try {
+            bakedClasses = BakedClasses.open(bakeDir, side);
+            return bakedClasses;
+        } catch (Throwable t) {
+            Log.warn("cannot read the bake in " + bakeDir + "; NeoForge transforms classes as usual", t);
+            return null;
+        }
+    }
+
+    /**
+     * First thing in BootstrapLauncher's main method in the agent's relaunch: the game arguments, which the agent
+     * passes in the environment rather than on the command line (they can hold the player's access token).
+     */
+    public static String[] mainArguments(String[] args) {
+        return args.length == 0 ? EncodedArgs.fromEnvironmentOr(args) : args;
+    }
+
+    /** First thing in FML's {@code CommonLaunchHandler.runTarget}: {@code {target class, arguments, game layer}}. */
+    public static void beforeTarget(Object[] call) {
+        synchronized (Hooks.class) {
+            if (targetStarted) return;
+            targetStarted = true;
+        }
+
+        String target = (String) call[0];
+        ModuleLayer layer = (ModuleLayer) call[2];
+
+        if (mode == Mode.BAKE) {
+            int status = NeoForgeBake.run(bakeDir, side, target, layer, instrumentation);
+            if (recordFor != null) record(bakeDir, recordFor, status);
+            Runtime.getRuntime().halt(status); // not exit: no shutdown hooks of a game that never started
+        }
+
+        if (mode == Mode.BAKED && bakedClasses != null) {
+            setUpMixinPlugins(layer.findLoader("minecraft"));
+        }
+    }
+
+    /**
+     * Mixin sets up its config plugins at the first class it transforms, which in a launch is Minecraft's main class,
+     * and some mods initialize there (C2ME, Lithium and ModernFix load their configs). A baked launch never runs
+     * Mixin, so this repeats the setup calls, at the same point.
+     */
+    private static void setUpMixinPlugins(ClassLoader gameLoader) {
+        try {
+            createMixinTransformer(gameLoader);
+        } catch (Throwable t) {
+            Log.warn("cannot create Mixin's transformer; plugins that use it fail to set up", t);
+        }
+
+        try {
+            List<MixinPlugins.Config> configs = MixinPlugins.read(bakeDir);
+
+            for (MixinPlugins.Failure failure : MixinPlugins.setUp(configs, gameLoader)) {
+                Log.warn("Mixin config " + failure.config().name() + ": plugin " + failure.config().pluginClass() + " failed in "
+                        + failure.step(), failure.error());
+            }
+        } catch (Throwable t) {
+            Log.warn("cannot set up Mixin config plugins", t);
+        }
+    }
+
+    /**
+     * Mixin creates its transformer when ModLauncher first offers it a class, and some plugins use it in their setup
+     * (C2ME and MixinSquared register transformer extensions). Offers it nothing with the reason Mixin itself uses
+     * for side-loading, which creates the transformer and returns without touching configs or classes.
+     */
+    private static void createMixinTransformer(ClassLoader loader) throws ReflectiveOperationException {
+        Object service = Class.forName("org.spongepowered.asm.service.MixinService", true, loader).getMethod("getService").invoke(null);
+        Method getHandler = service.getClass().getDeclaredMethod("getTransformationHandler");
+        NeoForgeBake.openTo(instrumentation, service.getClass());
+        getHandler.setAccessible(true);
+        Object handler = getHandler.invoke(service);
+
+        @SuppressWarnings({"unchecked", "rawtypes"})
+        Class<Enum> phase = (Class<Enum>) Class.forName("cpw.mods.modlauncher.serviceapi.ILaunchPluginService$Phase", false, loader);
+        @SuppressWarnings("unchecked")
+        Object after = Enum.valueOf(phase, "AFTER");
+        handler.getClass().getMethod("processClass", phase, ClassNode.class, Type.class, String.class)
+                .invoke(handler, after, new ClassNode(), Type.getObjectType("prebake/neoforge/NoClass"), "mixin");
+    }
+
+    static void patchFailed(String className, Throwable error) {
+        Log.warn("cannot patch " + className + "; NeoForge starts as usual", error);
+    }
+}

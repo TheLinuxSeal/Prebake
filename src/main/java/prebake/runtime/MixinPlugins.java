@@ -1,6 +1,7 @@
 package prebake.runtime;
 
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,7 +10,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
-import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 
 import prebake.util.BakeFiles;
 
@@ -47,6 +47,16 @@ public final class MixinPlugins {
     public record Config(String name, String pluginClass, String mixinPackage, List<String> targets) {
         public Config {
             targets = List.copyOf(targets);
+        }
+
+        /**
+         * The package as Mixin passes it to {@code onLoad}, from {@code IMixinConfig.getMixinPackage()}: Mixin calls
+         * {@code onLoad} with the package as the config file gives it and only then adds the dot that
+         * {@code getMixinPackage()} returns. Plugins see the difference (C2ME logs and matches its module names
+         * with it).
+         */
+        public static String onLoadPackage(String mixinPackage) {
+            return mixinPackage.endsWith(".") ? mixinPackage.substring(0, mixinPackage.length() - 1) : mixinPackage;
         }
     }
 
@@ -109,19 +119,24 @@ public final class MixinPlugins {
     /**
      * Creates the plugins and calls their setup hooks as Mixin does. A plugin whose class cannot be created or whose
      * hook throws is reported and skipped for the later steps; the others still run.
+     *
+     * <p>Calls the plugins through reflection on {@code IMixinConfigPlugin} as {@code loader} sees it: on NeoForge,
+     * Mixin lives in a module layer that prebake.jar's own class loader cannot see.
      */
     public static List<Failure> setUp(List<Config> configs, ClassLoader loader) {
         List<Failure> failures = new ArrayList<>();
-        List<IMixinConfigPlugin> plugins = new ArrayList<>(configs.size());
+        List<Object> plugins = new ArrayList<>(configs.size());
+        PluginMethods methods = null;
 
         for (Config config : configs) {
-            IMixinConfigPlugin plugin = null;
+            Object plugin = null;
 
             if (config.pluginClass() != null) {
                 try {
-                    plugin = (IMixinConfigPlugin) Class.forName(config.pluginClass(), true, loader).getDeclaredConstructor().newInstance();
-                    plugin.onLoad(config.mixinPackage());
-                    plugin.getRefMapperConfig();
+                    if (methods == null) methods = new PluginMethods(loader);
+                    plugin = Class.forName(config.pluginClass(), true, loader).getDeclaredConstructor().newInstance();
+                    methods.onLoad.invoke(plugin, config.mixinPackage());
+                    methods.getRefMapperConfig.invoke(plugin);
                 } catch (Throwable t) {
                     failures.add(new Failure(config, plugin == null ? "create" : "onLoad", unwrap(t)));
                     plugin = null;
@@ -132,7 +147,7 @@ public final class MixinPlugins {
         }
 
         for (int i = 0; i < configs.size(); i++) {
-            IMixinConfigPlugin plugin = plugins.get(i);
+            Object plugin = plugins.get(i);
             if (plugin == null) continue;
 
             Set<String> others = new HashSet<>();
@@ -142,25 +157,41 @@ public final class MixinPlugins {
             }
 
             try {
-                plugin.acceptTargets(new HashSet<>(configs.get(i).targets()), others);
+                methods.acceptTargets.invoke(plugin, new HashSet<>(configs.get(i).targets()), others);
             } catch (Throwable t) {
-                failures.add(new Failure(configs.get(i), "acceptTargets", t));
+                failures.add(new Failure(configs.get(i), "acceptTargets", unwrap(t)));
                 plugins.set(i, null);
             }
         }
 
         for (int i = 0; i < configs.size(); i++) {
-            IMixinConfigPlugin plugin = plugins.get(i);
+            Object plugin = plugins.get(i);
             if (plugin == null) continue;
 
             try {
-                plugin.getMixins();
+                methods.getMixins.invoke(plugin);
             } catch (Throwable t) {
-                failures.add(new Failure(configs.get(i), "getMixins", t));
+                failures.add(new Failure(configs.get(i), "getMixins", unwrap(t)));
             }
         }
 
         return failures;
+    }
+
+    /** {@code IMixinConfigPlugin}'s setup hooks. */
+    private static final class PluginMethods {
+        final Method onLoad;
+        final Method getRefMapperConfig;
+        final Method acceptTargets;
+        final Method getMixins;
+
+        PluginMethods(ClassLoader loader) throws ReflectiveOperationException {
+            Class<?> type = Class.forName("org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin", false, loader);
+            onLoad = type.getMethod("onLoad", String.class);
+            getRefMapperConfig = type.getMethod("getRefMapperConfig");
+            acceptTargets = type.getMethod("acceptTargets", Set.class, Set.class);
+            getMixins = type.getMethod("getMixins");
+        }
     }
 
     /** The number of configs that have a plugin. */

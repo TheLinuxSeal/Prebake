@@ -24,12 +24,12 @@ import org.objectweb.asm.tree.ClassNode;
  * in an annotation (such as {@code org.jetbrains.annotations.Nullable}, which mixins often carry into their
  * targets) can never break a baked class.
  */
-final class ReferenceScanner {
+public final class ReferenceScanner {
     private ReferenceScanner() {
     }
 
     /** Binary (dotted) names of all classes referenced outside annotations, excluding arrays and the class itself. */
-    static Set<String> referencedClasses(byte[] classFile) {
+    public static Set<String> referencedClasses(byte[] classFile) {
         Set<String> found = new TreeSet<>();
 
         // ClassRemapper funnels every type reference through Remapper.map; record instead of renaming.

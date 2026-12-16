@@ -4,7 +4,8 @@
 #
 #   scripts/setup-test-client.sh [dir] [minecraft-version] [loader-version]
 #
-# Defaults: run/client, and the latest stable Minecraft and Fabric Loader versions Fabric knows.
+# Defaults: run/client, and the latest stable Minecraft and Fabric Loader versions Fabric knows. Loader version
+# "none": the vanilla client only, without Fabric or mods (scripts/setup-neoforge.sh adds NeoForge to that).
 # Mods: $PREBAKE_TEST_MODS (Modrinth project slugs), default
 #   "fabric-api sodium lithium ferrite-core iris immediatelyfast entityculling modmenu".
 # PREBAKE_SKIP_ASSETS=1 skips the ~500 MB of sounds and languages (the game runs without them, with warnings).
@@ -85,9 +86,14 @@ os_libraries() {
 [ -n "$loader" ] || loader=$(fetch "$meta/versions/loader" | jq -r '[.[] | select(.stable)][0].version')
 profile="fabric-loader-$loader-$mc"
 
-mkdir -p "$dir/mods" "$dir/versions/$mc" "$dir/versions/$profile"
+mkdir -p "$dir/mods" "$dir/versions/$mc"
+[ "$loader" = none ] || mkdir -p "$dir/versions/$profile"
 dir=$(cd "$dir" && pwd)
-echo "Minecraft $mc client, Fabric Loader $loader ($os) -> $dir"
+if [ "$loader" = none ]; then
+  echo "Minecraft $mc client ($os) -> $dir"
+else
+  echo "Minecraft $mc client, Fabric Loader $loader ($os) -> $dir"
+fi
 
 lists=$(mktemp -d)
 trap 'rm -rf "$lists"' EXIT
@@ -106,6 +112,7 @@ echo "  client jar and $(($(wc -l <"$lists/client") - 1)) libraries"
 download_all "$lists/client"
 
 # Fabric: the launcher profile the Fabric installer would write, and its libraries (Maven coordinates + repository).
+if [ "$loader" != none ]; then
 profile_json="$dir/versions/$profile/$profile.json"
 fetch -o "$profile_json" "$meta/versions/loader/$mc/$loader/profile/json"
 jq -r --arg root "$dir/libraries" '
@@ -117,6 +124,7 @@ jq -r --arg root "$dir/libraries" '
   | "\(.sha1 // "-") \((.url // "https://maven.fabricmc.net/") | sub("/?$"; "/"))\($path) \($root)/\($path)"' "$profile_json" >"$lists/fabric"
 echo "  Fabric profile $profile and $(wc -l <"$lists/fabric") libraries"
 download_all "$lists/fabric"
+fi
 
 # Assets: sounds, languages and other files outside the client jar.
 if [ "${PREBAKE_SKIP_ASSETS:-0}" != 1 ]; then
@@ -132,6 +140,7 @@ if [ "${PREBAKE_SKIP_ASSETS:-0}" != 1 ]; then
 fi
 
 # Mods.
+[ "$loader" != none ] || mods=""
 game_versions=$(jq -rn --arg v "$mc" '[$v] | @uri')
 loaders=$(jq -rn '["fabric"] | @uri')
 
@@ -159,6 +168,8 @@ done
 if [ ! -f "$dir/options.txt" ]; then
   printf '%s\n' onboardAccessibility:false pauseOnLostFocus:false tutorialStep:none >"$dir/options.txt"
 fi
+
+[ "$loader" != none ] || { echo "Done (vanilla client, no loader)."; exit 0; }
 
 cat <<EOF
 

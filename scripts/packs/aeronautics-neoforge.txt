@@ -1,0 +1,102 @@
+# A Create Aeronautics pack for NeoForge 1.21.1, as "<Modrinth project id> <version number or version id> <name>"
+# lines for scripts/setup-neoforge.sh:
+#   scripts/setup-neoforge.sh server run/server-neoforge scripts/packs/aeronautics-neoforge.txt 21.1.268
+#   scripts/setup-neoforge.sh client run/client-neoforge scripts/packs/aeronautics-neoforge.txt 21.1.268
+# Where a version number has builds for several loaders, the NeoForge one is used. A server skips the mods Modrinth
+# marks as client-only; a client gets them all.
+CFX9ftUJ neoforge-2.3.1-mc1.21.1 Advanced Netherite
+SOw6jD6x 1.21.1-0.8.2a Advanced Peripherals
+XxWD5pD3 19.2.19 Applied Energistics 2
+ZGxtWu73 1.4.0 Aeronautics Camera Sync
+LBYQlFkX 1.0.4+mc1.21.1 Create Aeronautics: Dyeable Components
+3P2XnNW6 1.0.8 Aether Villages
+YhmgMVyu 1.21.1-1.5.10-neoforge The Aether
+EsAfCjCV 3.0.9+mc1.21 AppleSkin
+XmZgyZzj 1.1.8 Applied Create
+lhGA9TYQ 13.0.11+neoforge Architectury API
+MBAkmtvl 21.0.67+neoforge-1.21.1 Balm
+COlSi5iR 0.4.0-alpha.0.124+1.21.1 Concurrent Chunk Management Engine
+lMJdP3PH 0.2.1 CC: Graphics
+k3y2uvYF 1.0.3 CC: Redstone Link Bridge
+gu7yAYhd 1.121.0 CC: Tweaked
+fALzjamp 1.4.23 Chunky
+# MdwFAVRL 1.8.4NF Cobblemon  (left out: it refuses to run on any Java but 21, and the tests use Java 25)
+u58R1TMW 2.0.0-beta.17+1.21.1 Sinytra Connector
+UT2M39wf 3.0.11+mc.1.21.1-neoforge Create: Copycats+
+73ZXeRfx 0.7.0 Create Aeronautics: Automated Logistics
+Sza3GgEL 2.0.2 Create Gadgets & Gizmos Bundled
+5fUBLqeW 0.3.9 Create Aeronautics: Toolgun
+Y1dq5ioE 0.2.9 Create Aeronautics: Transmission & Linkage
+oWaK0Q19 1.3.2+mc1.21.1 Create Aeronautics
+P26k79kP 1.5.0+mc1.21.1 Create: Aeroworks
+GWp4jCJj 5.11.7 Create Big Cannons
+lCwu0vBo 2.5.0 Create: Bionics
+dlPwy4N0 1.21.1-1.0.2 CreateCardboardThings
+WZfuGM1m 1.2.1 Create: CC Better Recipes
+btq68HMO 2.6.2b Create: Central Kitchen
+W1ZUfWdr 0.1.5 Create: Coasters Simulated
+Bgyy5uON 1.0.0 Create: ComputerCraft Recipes
+WPE5gRs9 1.1.3.b Create Confectionery
+sMvUb4Rb 2.1.3 Create Deco
+x49wilh8 2.2b Create: Design n' Decor
+dzb1a5WV 1.11.9 Create: Dragons Plus
+JmybsfWs 2.3a-BETA Create: Dreams & Desires
+JWGBpFUP 2.5.4b Create: Enchantment Industry
+4HnO3el1 3.0.0 Create: Food
+uWrs8XlB 4.1.1 Create: Misc and Things
+yGttHo06 0.9.2.1-1.21.1 Create: Sound of Steam
+L3Jv0QZI 0.3.0-beta.2+neoforge-mc1.21.1 Steam 'n' Rails Neoforge
+N9QToVpw 2.2.4 Create: Ultimate Factory
+LNytGWDc 6.0.10+mc1.21.1 Create
+kU1G12Nn neoforge-1.21.1-1.7.2 Create Crafts & Additions
+z611fdf7 2.0.1 Create Nuclear
+gcHIih5B 1.21.1-1.1.5.1 Deep Aether
+OZhUIuou 0.1.3 Create: Deployer API
+6FtRfnLg 3.7.3+1.21-neoforge Do a Barrel Roll
+tpehi7ww v4.4.4+mod Dungeons and Taverns
+6YJgomwt 2.1.3 Create: Extra Gauges
+R2OftAxM 1.21.1-1.3.4 Farmer's Delight
+uXXizFIs 7.0.3-neoforge FerriteCore
+Aqlf1Shp 0.116.15+2.3.6+1.21.1 Forgified Fabric API
+Ck4E7v7R 21.1.22 GuideME
+ZVzW5oNS 5.4.4 Incendium Legacy
+xuDOzCLy 6.1.2+neoforge Jade Addons
+jCrJ4iGH 1.3.0 Jade Sable Compat
+nvQzSEkH 15.10.6+neoforge Jade
+u6dRKJwZ 19.70.0.469 Just Enough Items
+ordsPcFz 5.12.0 Kotlin for Forge
+gvQqBUqZ mc1.21.1-0.15.4-neoforge Lithium
+XaDC71GB 1.8.1-neoforge-21.1 Lithostitched
+nmDcB62a 5.27.27+mc1.21.1 ModernFix
+twkfQtEc 1.21.1-3.8.3 Moonlight Lib
+O53VhQoZ 1.10.4.1 My Nether's Delight
+nPZr02ET 21.1.1+neoforge-1.21.1 NetherPortalFix
+hasdd01q 2.7.0+mc1.21-1.21.1 NoisiumForked
+LPjGiSO4 1.2.14 Nullscape
+ccKDOlHs 0.12.15.6-beta.1+1.21 owo
+i6fiqm5y 1.4.2 Platform
+eWiBLJ9R 0.6.2 Create: Power Grid
+B3pb093D 2.1.2 Ritchie's Projectile Library
+wVnz7KNf 0.3.0 Sable CleanUp
+YbNLIWOy 1.0.0 Sable: Far and Wide (Create Aeronautics)
+T9PomCSv 2.0.6+mc1.21.1 Sable
+O8cJkJ1H 0.0.4 SableEdit
+GmjmRQ0A 4.3.4 Create Slice & Dice
+s85zLEDe 1.21.1-0.2.3.194 Sophisticated Backpacks Create Integration
+TyCTlI4b 1.21.1-3.26.20.2244 Sophisticated Backpacks
+nmoqTijg 1.21.1-1.5.31.2460 Sophisticated Core
+l6YH9Als 1.10.124-neoforge spark (listed as 1.10.124-neoforge-1.21.1; Modrinth calls it 1.10.124-neoforge)
+lWDHr9jE 3.0.28-neoforge-21.1 Tectonic
+kkmrDlKT 4.1.0.8 TerraBlender
+hC1xYvnS 1.3.3a Create: The Factory Must Grow
+XUztKPS9 0.1.4.2 Aether's Delight
+6xwxDTgf 1.2.2 VanillaBackport
+zuARv1N7 1.21.1-5.6.5 Vista
+YaZEkFmd 0.2.2 VS Hose Connectors
+1u6JkXh5 7.3.8 WorldEdit
+Se3H3xEe 1.0-pre-release Create Aeronautics: Compact Controls
+RT18TcxA YGKlK28u NeoVelocity
+VeDZqxHa UFlwCsft Create: Loconautics
+NYBH9vVY 6zbD44Qe Aeronautics: simulated copycats
+# Not in the list but required: JEI needs MezzConfig (0.6.11, the last 0.6 release when this JEI came out).
+7tEfOcA7 0.6.11 MezzConfig

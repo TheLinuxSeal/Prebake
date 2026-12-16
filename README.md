@@ -9,7 +9,7 @@ in 11.6 s instead of 17 s ([measurements](#measurements)).
 The simplest way to use it is the [Java agent](#automatic-mode-java-agent): one JVM argument on a Fabric instance or
 server, and Prebake bakes in the background and starts the baked game from then on. `prebake bake` does the same
 by hand and writes run scripts. `prebake native` (experimental) compiles a baked server into a GraalVM native
-executable.
+executable. The agent also works on [NeoForge](#neoforge-experimental) servers and clients (1.21.1, experimental).
 
 Status: early. Dedicated servers are tested with Fabric Loader 0.20.1 on:
 
@@ -66,10 +66,78 @@ effect while a bake is still running.
 - **The switch costs one extra JVM start.** That is about 0.1 s normally, but each JVM start took 1.1 s here with
   the Minecraft Launcher's default JVM options for 26.4 (`-XX:+UseZGC -XX:+AlwaysPreTouch`, and an initial heap of
   1/64 of RAM: 2 GB on this 128 GB machine), because ZGC commits and touches the initial heap at startup.
+- **Something that kills the game while it exits can keep the archive from being saved.** Create: Steam 'n' Rails
+  kills the client 8 s after it starts to exit when an NVIDIA driver is loaded on Linux, and saving the archive
+  took 11 s for the NeoForge client below. For the launch that saves the archive, the agent sets Rails'
+  `railways.shutdownWatchdogSeconds` to 120 unless the JVM arguments already set it. After three launches in a row
+  that ended before the archive was saved (another mod's watchdog, a launcher that kills the game), the agent stops
+  trying until the next bake. It does not try with a directory of classes on the class or module path either: the
+  JVM saves no archive then.
 - **Mod configuration files are not part of the fingerprint.** After changing a setting that turns a mod's mixins
   on or off (Sodium's or Lithium's mixin options, for example), launch once with `--force-rebake`.
 - **Tested on Linux only**, with the servers and the 26.4 client below, launched the way the Minecraft Launcher
   launches them. Prism Launcher, the Minecraft Launcher itself, Windows and macOS are untried.
+
+## NeoForge (experimental)
+
+The same agent works on NeoForge 21.1 (Minecraft 1.21.1), servers and clients. On a client, add it to the JVM
+arguments as on Fabric. On a server, add it to `user_jvm_args.txt`, which NeoForge's `run.sh` and `run.bat` pass to
+Java:
+
+```
+-javaagent:prebake.jar
+```
+
+Launches go as on Fabric: the first starts NeoForge as usual and bakes in the background after the game exits
+(25 s for the pack below; log in `.prebake/bake.log`, and the game's own `logs/latest.log` is left alone; a client's
+bake opens no window). Later ones start the baked game. The fingerprint covers what NeoForge loads: its libraries
+and module path, the Minecraft and NeoForge jars in `libraries/`, the mods folder, its `--fml.*` arguments and
+`config/fml.toml`. `--force-rebake` and the options above work the same.
+
+How it differs from Fabric: the baked game is NeoForge's own launch. The bake runs every game, NeoForge and mod
+class through ModLauncher's real transformers (Mixin, access transformers, coremods, removal of other-side code)
+just before NeoForge would start Minecraft. In a baked launch the agent patches ModLauncher's class loader to take
+each class from the bake instead, and repeats the setup calls of Mixin config plugins. Mod discovery, module layers
+and the rest of FML run as usual, so the bake saves the transformation work but not the loader's own startup.
+Classes NeoForge refuses to load (mixin classes, other-side classes, classes whose mixins cannot apply) are refused
+the same way. The agent takes over in BootstrapLauncher's main method, which every NeoForge launch goes through
+whatever the launcher's own main class (tried with a stand-in for Prism Launcher's, not with Prism itself).
+
+The class data archive needs **Java 25**. On Java 21 the JVM crashes on archived classes from custom class loaders
+when it resolves their enclosing or nest class ([JDK-8369021](https://bugs.openjdk.org/browse/JDK-8369021),
+[adoptium-support#1520](https://github.com/adoptium/adoptium-support/issues/1520)), and NeoForge loads every game
+class with ModLauncher's. It did here, in DataFixerUpper while the spawn chunks loaded. On Java 21 the agent runs
+the baked game in the launching JVM, without the archive, which also needs no second JVM. On Java 25 it starts the
+baked game again with the archive, as on Fabric (replacing the process on Linux and macOS, with the game arguments
+in the environment).
+
+A Create Aeronautics pack ([`scripts/packs/aeronautics-neoforge.txt`](scripts/packs/aeronautics-neoforge.txt), set
+up by `scripts/setup-neoforge.sh server|client`), NeoForge 21.1.268. Its Cobblemon refuses to run on any Java but
+21, so it is in the Java 21 server column only, and left out of the list now.
+
+**Server**, `-Xmx8G`, process start → "Done":
+
+| Launch | Java 21 (OpenJDK 21.0.13), 94 mods | Java 25 (OpenJDK 25.0.5), 93 mods |
+|---|---|---|
+| NeoForge as usual | 40.2–41.9 s (10 runs) | 31.9–32.1 s (3 runs) |
+| Baked | 31.2–32.6 s (5 runs) | 24.8 s (1 run: saves the archive at exit) |
+| Baked + archive | (not used: JDK bug above) | 21.6 s (2 runs) |
+
+The Java 21 bake covers 75,015 classes (7,168 changed, 4,501 refused). Errors and warnings in the server log match a
+normal start apart from Mixin's own, and generating and saving 338 new chunks gave the same log as stock.
+
+**Client**, Java 25 (OpenJDK 25.0.5), 94 mods, `-Xmx6G`, process start → title screen (ModernFix's "Game took …
+seconds to start"). This machine has no working GPU: the client ran on a headless X server with Mesa's software
+renderer, so rendering makes every start slower than on a real machine, and only the differences mean much.
+
+| Launch | Client |
+|---|---|
+| NeoForge as usual | 41.7–42.7 s (6 runs) |
+| Baked | 31.7–32.8 s (10 runs) |
+| Baked + archive | 28.3–28.5 s (6 runs) |
+
+The client bake covers 60,986 classes (9,023 changed, 39 generated, 3,347 refused); its archive is 293 MB, and
+saving it made that one exit 11 s longer. Errors and warnings in the client log match a normal start.
 
 ## Quick start (by hand)
 
@@ -417,6 +485,9 @@ training run and build.
 ## Known gaps
 
 - **The agent has only run on Linux** (see [Automatic mode](#automatic-mode-java-agent)).
+- **NeoForge: one pack, NeoForge 21.1.268, and the client only on a headless display** (see
+  [NeoForge](#neoforge-experimental)). The console prints a few lines from Mixin config plugins in Minecraft's
+  shorter format instead of NeoForge's; the log files are the same.
 - **Clients have been tried with two mod sets** (the eight test mods on 26.4, the Create Fly pack on 26.3), on one
   machine.
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
@@ -437,7 +508,8 @@ training run and build.
 2. The agent on Windows and macOS, and in Prism Launcher, the Minecraft Launcher and the Modrinth App.
 3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and G1 or profile-guided
    optimization (Oracle GraalVM) versus the Serial GC.
-4. NeoForge, ideally through an upstream hook in FancyModLoader rather than a separate reimplementation.
+4. NeoForge: more packs, a client on real hardware, and ideally an upstream hook in FancyModLoader instead of the
+   agent's patches.
 
 ## Legal
 

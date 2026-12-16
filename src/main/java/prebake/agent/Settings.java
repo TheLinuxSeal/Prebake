@@ -8,7 +8,7 @@ import java.util.Locale;
  * JVM arguments.
  */
 final class Settings {
-    /** {@code false}: the agent does nothing, and the game starts with Fabric as usual. */
+    /** {@code false}: the agent does nothing, and the game starts as usual. */
     static final String ENABLED = "prebake.enabled";
     /** {@code auto} (default): keep the JVM's class data archive of the baked game; {@code off}: do not. */
     static final String CACHE = "prebake.cache";

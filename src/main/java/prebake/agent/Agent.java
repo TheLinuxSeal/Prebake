@@ -5,19 +5,21 @@ import java.util.ArrayList;
 import java.util.List;
 
 import prebake.baker.DefinedClassRecorder;
+import prebake.neoforge.NeoForgeAgent;
 
 /**
  * The Java agent in prebake.jar ({@code Premain-Class}).
  *
  * <ul>
- *   <li>{@code -javaagent:prebake.jar}, added to a Fabric launch: before Fabric starts, {@link LaunchHook} runs
- *       the baked game if the bake matches this launch, or else lets Fabric start as usual and bakes when the game
- *       exits.</li>
+ *   <li>{@code -javaagent:prebake.jar}, added to a Fabric or NeoForge launch: before the loader starts,
+ *       {@link LaunchHook} runs the baked game if the bake matches this launch, or else lets the loader start as
+ *       usual and bakes when the game exits.</li>
  *   <li>{@code -javaagent:prebake.jar=--force-rebake}: the same, but this launch does not use the bake and bakes
  *       again when the game exits, for changes the fingerprint does not see (mod configuration files).</li>
  *   <li>{@code -javaagent:prebake.jar=bake}: the bake JVM, which records classes defined while baking
  *       ({@link DefinedClassRecorder}).</li>
  * </ul>
+ * On NeoForge, {@link NeoForgeAgent} handles the bake JVM's modes.
  */
 public final class Agent {
     static final String BAKE_ARGUMENT = "bake";
@@ -27,13 +29,17 @@ public final class Agent {
     }
 
     public static void premain(String arguments, Instrumentation instrumentation) {
-        if (BAKE_ARGUMENT.equals(arguments)) {
+        boolean neoForge = NeoForgeAgent.isNeoForgeLaunch();
+        Loader loader = neoForge ? Loader.NEOFORGE : Loader.FABRIC;
+
+        if (!neoForge && BAKE_ARGUMENT.equals(arguments)) {
             DefinedClassRecorder.install(instrumentation);
             return;
         }
 
         try {
             Log.init();
+            if (neoForge && NeoForgeAgent.premain(arguments, instrumentation)) return;
 
             Options options = Options.parse(arguments);
             for (String unknown : options.unknown()) {
@@ -41,14 +47,17 @@ public final class Agent {
             }
 
             if (!Settings.enabled()) {
-                Log.info("disabled (-D" + Settings.ENABLED + "=false); the game starts with Fabric as usual");
+                Log.info("disabled (-D" + Settings.ENABLED + "=false); " + loader.asUsual());
                 return;
             }
 
             LaunchHook.forceRebake = options.forceRebake();
-            instrumentation.addTransformer(new KnotMainPatcher(instrumentation), false);
+            // A launcher may start the game from its own main class (Prism Launcher does): then whichever loader's
+            // main class gets loaded calls the hook.
+            instrumentation.addTransformer(NeoForgeAgent.launchPatcher(instrumentation), false);
+            if (!neoForge) instrumentation.addTransformer(new KnotMainPatcher(instrumentation), false);
         } catch (Throwable t) {
-            Log.warn("cannot install the launch hook; the game starts with Fabric as usual", t);
+            Log.warn("cannot install the launch hook; " + loader.asUsual(), t);
         }
     }
 

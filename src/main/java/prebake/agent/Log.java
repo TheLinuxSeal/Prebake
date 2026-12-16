@@ -7,22 +7,22 @@ import java.io.PrintStream;
  * {@code System.out} into its logger, which is shut down before the agent's exit message, so this keeps the
  * original stream ({@link #init} runs in premain).
  */
-final class Log {
+public final class Log {
     private static final PrintStream OUT = System.out;
 
     private Log() {
     }
 
     /** Loads this class, and so captures standard output, before the game replaces it. */
-    static void init() {
+    public static void init() {
     }
 
-    static void info(String message) {
+    public static void info(String message) {
         OUT.println("[prebake] " + message);
         OUT.flush();
     }
 
-    static void warn(String message, Throwable error) {
+    public static void warn(String message, Throwable error) {
         OUT.println("[prebake] warning: " + message + (error != null ? " (" + error + ")" : ""));
         if (error != null && Settings.debug()) error.printStackTrace(OUT);
         OUT.flush();

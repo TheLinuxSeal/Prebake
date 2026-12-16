@@ -22,6 +22,10 @@ final class AgentFiles {
     static final String INPUTS = "launch.properties";
     /** JVM arguments of the bake JVM (a file: the class path alone may exceed Windows' command line limit). */
     static final String BAKE_ARGS = "bake.args";
+    /** NeoForge: JVM arguments of the baked game's JVM, after {@code <side>-}. */
+    static final String RELAUNCH_ARGS = "relaunch.args";
+    /** NeoForge: the background bake's logging configuration, which keeps NeoForge's log files as the game left them. */
+    static final String LOG_CONFIG = "bake-log4j2.xml";
     static final String LOG = "bake.log";
     /** {@code <pid> <start time in ms>} of a running background bake. */
     static final String LOCK = "bake.lock";

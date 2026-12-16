@@ -10,7 +10,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import prebake.neoforge.NeoForgeAgent;
 import prebake.util.ArgFiles;
+import prebake.util.BakeFiles;
 import prebake.util.EncodedArgs;
 
 /**
@@ -20,6 +22,9 @@ import prebake.util.EncodedArgs;
  *
  * <p>On Linux and macOS with Java 22+ the process is replaced ({@link NativeExec}). Elsewhere the baked game runs as
  * a child process and this JVM waits for it and exits with its status.
+ *
+ * <p>NeoForge's baked game is NeoForge's own launch with two of its classes patched, so it can run in the launching
+ * JVM ({@link #runNeoForge}); it is started again only to add the class data archive.
  */
 final class Relauncher {
     /** Set on the baked game's JVM, so its launcher knows it was started by the agent. */
@@ -28,6 +33,17 @@ final class Relauncher {
     static final String PARENT_ENV = "PREBAKE_PARENT_PID";
     /** Read by the JVM itself; their options are already part of the JVM arguments this passes on. */
     private static final List<String> JVM_OPTION_VARIABLES = List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS");
+    /** The first Java on which a NeoForge launch keeps a class data archive (see {@link #runNeoForge}). */
+    static final int NEOFORGE_ARCHIVE_JAVA = 25;
+    /** Launches in a row that were to save the class data archive and did not, after which the agent stops trying. */
+    static final int ARCHIVE_ATTEMPTS = 3;
+    /**
+     * Mods' exit watchdogs, which kill the game when it takes longer to exit than they allow, and the property that
+     * sets their time, in seconds. Saving the class data archive at exit takes longer: about 10 s for a client with
+     * a hundred NeoForge mods. Create: Steam 'n' Rails kills the client 8 s after it starts to exit when an NVIDIA
+     * driver is loaded on Linux.
+     */
+    static final Map<String, String> EXIT_WATCHDOGS = Map.of("railways.shutdownWatchdogSeconds", "120");
 
     private Relauncher() {
     }
@@ -52,16 +68,104 @@ final class Relauncher {
 
     /** Runs the baked game. Returns only if it could not be started; the launch then continues on Fabric. */
     static void run(LaunchInputs in, AgentFiles files) {
-        boolean cache = Settings.cache() && Runtime.version().feature() >= 19;
-        List<String> command = command(in, files, cache);
-        Map<String, String> environment = environment(in);
+        boolean cache = useArchive(files, 19, List.of());
+        start(in, command(in, files, cache), environment(in), "starting with Fabric as usual");
+    }
 
-        if (cache && !Files.exists(files.cdsArchive())) {
-            Log.info("Starting the baked game. It saves a class data archive when it exits, which makes later starts faster.");
-        } else {
-            Log.info("Starting the baked game.");
+    /**
+     * Runs the NeoForge bake: in a new JVM with the class data archive, or else in this one. Returns once this JVM
+     * is set up to run it (no archive, or the new JVM cannot start); NeoForge then starts here as usual, with the bake
+     * standing in for its class transformers.
+     *
+     * <p>The archive needs Java 25: Java 21 crashes on classes from a custom class loader in a dynamic archive when
+     * it resolves their nest or enclosing class (JDK-8369021; adoptium-support#1520 has it on 21.0.8 and 21.0.11,
+     * not on 25.0.3), and NeoForge loads every game class with ModLauncher's. On a 1.21.1 server, DataFixerUpper did
+     * it while loading the spawn chunks.
+     */
+    static void runNeoForge(LaunchInputs in, AgentFiles files) throws IOException {
+        List<String> paths = new ArrayList<>(in.classPath());
+        String modulePath = System.getProperty("jdk.module.path", "");
+        if (!modulePath.isEmpty()) paths.addAll(List.of(modulePath.split(File.pathSeparator)));
+
+        if (useArchive(files, NEOFORGE_ARCHIVE_JAVA, paths)) {
+            start(in, neoForgeCommand(in, files), environment(in), "starting the baked game in this one, without the class data archive");
         }
 
+        NeoForgeAgent.startBaked(files.dir, in.side());
+    }
+
+    /**
+     * Whether the baked game runs with the class data archive (from Java {@code fromJava} on), and says how it starts.
+     * A launch without the archive saves it when the game exits. If something stops the JVM before it has written
+     * it (a mod's exit watchdog, a launcher that kills the game), the next launch tries again, up to
+     * {@link #ARCHIVE_ATTEMPTS} launches in a row; then until the next bake, so that the game is not killed at every
+     * exit. The JVM saves no archive when a directory with files is on its class or module path ({@code paths}):
+     * there is none then.
+     */
+    static boolean useArchive(AgentFiles files, int fromJava, List<String> paths) {
+        if (!Settings.cache() || Runtime.version().feature() < fromJava) {
+            Log.info("Starting the baked game.");
+            return false;
+        }
+
+        String directory = nonEmptyDirectory(paths);
+        if (directory != null) {
+            Log.info("Starting the baked game, without a class data archive: the JVM saves none with a directory on "
+                    + "the class or module path (" + directory + ").");
+            return false;
+        }
+
+        String attemptsFile = BakeFiles.archiveAttempts(files.side);
+
+        try {
+            if (Files.exists(files.cdsArchive())) {
+                Files.deleteIfExists(files.file(attemptsFile));
+                Log.info("Starting the baked game.");
+                return true;
+            }
+
+            int attempts = archiveAttempts(files.read(attemptsFile));
+            if (attempts >= ARCHIVE_ATTEMPTS) {
+                Log.info("Starting the baked game, without a class data archive: the game stopped before the JVM had "
+                        + "saved it the last " + ARCHIVE_ATTEMPTS + " times. A new bake tries again.");
+                return false;
+            }
+
+            Files.createDirectories(files.dir);
+            files.write(attemptsFile, (attempts + 1) + "\n");
+        } catch (IOException e) {
+            Log.warn("cannot count the attempts to save the class data archive", e);
+        }
+
+        Log.info("Starting the baked game. It saves a class data archive when it exits, which makes later starts faster.");
+        return true;
+    }
+
+    /** The first of {@code paths} that is a directory with something in it, or null. */
+    static String nonEmptyDirectory(List<String> paths) {
+        for (String entry : paths) {
+            if (entry.isEmpty()) continue;
+
+            try (var children = Files.list(Path.of(entry))) {
+                if (children.findAny().isPresent()) return entry;
+            } catch (IOException | RuntimeException e) {
+                // Not a directory, or not there.
+            }
+        }
+
+        return null;
+    }
+
+    private static int archiveAttempts(String content) {
+        try {
+            return content == null ? 0 : Integer.parseInt(content.trim());
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    /** Replaces this process with {@code command}, or runs it as a child process. Returns only if neither works. */
+    private static void start(LaunchInputs in, List<String> command, Map<String, String> environment, String fallback) {
         if (!Settings.childOnly() && NativeExec.supported()) {
             try {
                 NativeExec.exec(command, environment);
@@ -70,7 +174,7 @@ final class Relauncher {
             }
         }
 
-        runChild(in, command, environment);
+        runChild(in, command, environment, fallback);
     }
 
     static List<String> command(LaunchInputs in, AgentFiles files, boolean cache) {
@@ -84,22 +188,80 @@ final class Relauncher {
         }
 
         if (cache) {
-            // The JVM saves the classes it loaded when it exits, and maps them on later starts. It checks the
-            // archive itself and makes a new one when the JDK changes; a new bake deletes it (other class path).
-            command.add("-XX:+AutoCreateSharedArchive");
-            command.add("-XX:SharedArchiveFile=" + files.cdsArchive());
+            addClassDataOptions(command, files);
             // Lets the baked launcher check that the archive was used (jdk.internal.misc.CDS).
             command.add("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
-            // The JVM warns about every class it cannot archive (from signed jars, for example) and about options
-            // that differ from the JDK's base archive; none of it needs the player's attention.
-            command.add("-Xlog:cds*=off");
-            if (Runtime.version().feature() >= 25) command.add("-Xlog:aot*=off");
         }
 
         command.add("@" + files.argsFile());
         command.add("-D" + AGENT_PROPERTY + "=true");
         command.add(in.client() ? "prebake.runtime.BakedClientMain" : "prebake.runtime.BakedServerMain");
         return command;
+    }
+
+    /**
+     * NeoForge's launch again (same JVM arguments and main class) with the class data archive and the agent in baked
+     * mode. The JVM arguments go in a file: NeoForge's module path and libraries alone are long, and may have come in
+     * an argument file. The game arguments go in the environment ({@link #environment}), as for Fabric, and the
+     * agent hands them to BootstrapLauncher's main method; it also needs the side before it sees them.
+     */
+    static List<String> neoForgeCommand(LaunchInputs in, AgentFiles files) throws IOException {
+        List<String> jvmArgs = new ArrayList<>();
+
+        for (String arg : in.jvmArgs()) {
+            if (!isOwnAgent(arg, in) && !isClassDataOption(arg) && !arg.startsWith("-Djava.class.path=")
+                    && !arg.startsWith("-D" + Settings.DIR + "=")) {
+                jvmArgs.add(arg);
+            }
+        }
+
+        addClassDataOptions(jvmArgs, files);
+        // The JVM saves no archive while an agent runs unless allowed to. The agent only patches two of NeoForge's
+        // classes, which the archive leaves out; every other class is archived as NeoForge defines it.
+        jvmArgs.add("-XX:+UnlockDiagnosticVMOptions");
+        jvmArgs.add("-XX:+AllowArchivingWithJavaAgent");
+        jvmArgs.add("-javaagent:" + in.agentJar() + "=" + NeoForgeAgent.BAKED);
+        jvmArgs.add("-D" + Settings.DIR + "=" + files.dir);
+        jvmArgs.add("-D" + NeoForgeAgent.SIDE_PROPERTY + "=" + in.side());
+        jvmArgs.add("-D" + AGENT_PROPERTY + "=true");
+
+        if (!in.classPath().isEmpty()) {
+            jvmArgs.add("-cp");
+            jvmArgs.add(String.join(File.pathSeparator, in.classPath()));
+        }
+
+        Path argsFile = files.file(in.side() + "-" + AgentFiles.RELAUNCH_ARGS);
+        Files.createDirectories(files.dir);
+        files.write(argsFile.getFileName().toString(), ArgFiles.format(jvmArgs));
+
+        List<String> command = new ArrayList<>();
+        command.add(in.javaCommand().toString());
+        command.add("@" + argsFile);
+        command.add(in.mainClass());
+        return command;
+    }
+
+    /**
+     * The JVM saves the classes it loaded when it exits, and maps them on later starts. It checks the archive itself
+     * and makes a new one when the JDK or the class path changes; a new bake deletes it. When this launch saves it,
+     * mods' exit watchdogs get the time for it, unless the player set theirs ({@code command} holds the player's JVM
+     * arguments).
+     */
+    static void addClassDataOptions(List<String> command, AgentFiles files) {
+        if (!Files.exists(files.cdsArchive())) {
+            EXIT_WATCHDOGS.forEach((property, seconds) -> {
+                if (command.stream().noneMatch(arg -> arg.startsWith("-D" + property + "="))) {
+                    command.add("-D" + property + "=" + seconds);
+                }
+            });
+        }
+
+        command.add("-XX:+AutoCreateSharedArchive");
+        command.add("-XX:SharedArchiveFile=" + files.cdsArchive());
+        // The JVM warns about every class it cannot archive (from signed jars, for example) and about options
+        // that differ from the JDK's base archive; none of it needs the player's attention.
+        command.add("-Xlog:cds*=off");
+        if (Runtime.version().feature() >= 25) command.add("-Xlog:aot*=off");
     }
 
     static Map<String, String> environment(LaunchInputs in) {
@@ -138,7 +300,7 @@ final class Relauncher {
                 || arg.startsWith("-XX:AOTMode=");
     }
 
-    private static void runChild(LaunchInputs in, List<String> command, Map<String, String> environment) {
+    private static void runChild(LaunchInputs in, List<String> command, Map<String, String> environment, String fallback) {
         ProcessBuilder builder = new ProcessBuilder(command).directory(in.workDir().toFile()).inheritIO();
         builder.environment().clear();
         builder.environment().putAll(environment);
@@ -149,7 +311,7 @@ final class Relauncher {
         try {
             game = builder.start();
         } catch (IOException e) {
-            Log.warn("cannot start the baked game; starting with Fabric as usual", e);
+            Log.warn("cannot start the baked game; " + fallback, e);
             return;
         }
 

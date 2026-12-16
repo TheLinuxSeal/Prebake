@@ -61,10 +61,19 @@ public final class BakeFiles {
         return side + ".jsa";
     }
 
+    /**
+     * How many launches in a row were to save the class data archive and did not ({@code client-archive-attempts.txt}):
+     * the agent stops trying after a few.
+     */
+    public static String archiveAttempts(String side) {
+        return side + "-archive-attempts.txt";
+    }
+
     /** The class data caches of a bake, which a new bake deletes: they do not match its class path. */
     public static List<String> cacheFiles(String side) {
         List<String> files = new ArrayList<>(aotCacheFiles(side));
         files.add(cdsArchive(side));
+        files.add(archiveAttempts(side));
         return List.copyOf(files);
     }
 

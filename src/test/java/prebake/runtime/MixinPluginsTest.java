@@ -106,4 +106,11 @@ class MixinPluginsTest {
             throw new IllegalStateException("config not found");
         }
     }
+
+    @Test
+    void packageIsWhatMixinPassesToOnLoad() {
+        assertEquals("com.ishland.c2me.base.mixin", MixinPlugins.Config.onLoadPackage("com.ishland.c2me.base.mixin."));
+        assertEquals("a.mixin", MixinPlugins.Config.onLoadPackage("a.mixin"));
+        assertEquals("", MixinPlugins.Config.onLoadPackage(""));
+    }
 }

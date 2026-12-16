@@ -32,7 +32,7 @@ public final class DefinedClassRecorder implements ClassFileTransformer {
     }
 
     /** Bytes of a class defined in this JVM by a non-JDK class loader, or null. */
-    static byte[] get(String binaryName) {
+    public static byte[] get(String binaryName) {
         return DEFINED.get(binaryName);
     }
 

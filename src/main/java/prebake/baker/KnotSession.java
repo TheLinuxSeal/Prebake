@@ -203,7 +203,7 @@ final class KnotSession {
         for (IMixinConfig mixinConfig : selectedConfigs()) {
             IMixinConfigPlugin plugin = mixinConfig.getPlugin();
             result.add(new MixinPlugins.Config(mixinConfig.getName(), plugin == null ? null : plugin.getClass().getName(),
-                    mixinConfig.getMixinPackage(), List.copyOf(mixinConfig.getTargets())));
+                    MixinPlugins.Config.onLoadPackage(mixinConfig.getMixinPackage()), List.copyOf(mixinConfig.getTargets())));
         }
 
         return result;

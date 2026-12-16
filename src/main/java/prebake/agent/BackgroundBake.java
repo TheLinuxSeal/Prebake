@@ -9,16 +9,40 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import prebake.neoforge.NeoForgeAgent;
 import prebake.util.ArgFiles;
 
 /**
  * Bakes after the game exits, in a separate JVM set up like the launch (same Java, JVM arguments, class path,
- * Fabric options and working directory). Its output goes to the bake directory's {@code bake.log}; the next launch
+ * loader options and working directory). Its output goes to the bake directory's {@code bake.log}; the next launch
  * that finds a finished bake for the same fingerprint runs it.
+ *
+ * <p>Fabric's bake runs {@code prebake.baker.AgentBakeMain}. NeoForge's repeats the launch with the agent in bake
+ * mode, which bakes when NeoForge is about to start Minecraft, and exits ({@code prebake.neoforge}).
  */
 final class BackgroundBake {
     /** Values of these game arguments are secrets and are not needed to bake. */
     private static final List<String> SECRET_ARGS = List.of("--accessToken", "--clientId", "--xuid");
+    /**
+     * NeoForge's bake logs to the console, so to bake.log, only: with NeoForge's own configuration it would rotate
+     * the game's {@code logs/latest.log} away and write its own.
+     */
+    static final String BAKE_LOG_CONFIG = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <!-- Written by Prebake for its background bake: logs to bake.log only, and leaves the game's log files alone. -->
+            <Configuration status="WARN">
+              <Appenders>
+                <Console name="Console" target="SYSTEM_OUT">
+                  <PatternLayout pattern="[%d{HH:mm:ss}] [%t/%level] [%c{1.}]: %msg%n%xEx"/>
+                </Console>
+              </Appenders>
+              <Loggers>
+                <Root level="info">
+                  <AppenderRef ref="Console"/>
+                </Root>
+              </Loggers>
+            </Configuration>
+            """;
 
     private BackgroundBake() {
     }
@@ -41,6 +65,22 @@ final class BackgroundBake {
         Files.deleteIfExists(files.file(AgentFiles.FINGERPRINT));
         in.write(files.file(AgentFiles.INPUTS));
 
+        List<String> command = in.loader() == Loader.NEOFORGE ? neoForgeCommand(in, files) : fabricCommand(in, files);
+
+        ProcessBuilder builder = new ProcessBuilder(command)
+                .directory(in.workDir().toFile()) // the loader resolves mods/, config/ and the like against it
+                .redirectErrorStream(true)
+                .redirectOutput(files.file(AgentFiles.LOG).toFile())
+                .redirectInput(ProcessBuilder.Redirect.from(new File(LaunchInputs.isWindows() ? "NUL" : "/dev/null")));
+        List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS").forEach(builder.environment()::remove);
+
+        Process bake = builder.start();
+        files.lock(bake.toHandle());
+        Log.info("Baking in the background (process " + bake.pid() + ", log: " + files.file(AgentFiles.LOG)
+                + "); the next launch after it finishes starts faster.");
+    }
+
+    private static List<String> fabricCommand(LaunchInputs in, AgentFiles files) throws IOException {
         String agentJar = in.agentJar().toString();
         List<String> jvmArgs = new ArrayList<>(bakeJvmArgs(in.jvmArgs()));
         jvmArgs.add("-javaagent:" + agentJar + "=" + Agent.BAKE_ARGUMENT);
@@ -73,18 +113,38 @@ final class BackgroundBake {
         command.add("--no-run-script");
         command.add("--");
         command.addAll(withoutSecrets(in.gameArgs()));
+        return command;
+    }
 
-        ProcessBuilder builder = new ProcessBuilder(command)
-                .directory(in.workDir().toFile()) // Fabric resolves mods/, config/ and .fabric/ against it
-                .redirectErrorStream(true)
-                .redirectOutput(files.file(AgentFiles.LOG).toFile())
-                .redirectInput(ProcessBuilder.Redirect.from(new File(LaunchInputs.isWindows() ? "NUL" : "/dev/null")));
-        List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS").forEach(builder.environment()::remove);
+    private static List<String> neoForgeCommand(LaunchInputs in, AgentFiles files) throws IOException {
+        List<String> jvmArgs = new ArrayList<>();
 
-        Process bake = builder.start();
-        files.lock(bake.toHandle());
-        Log.info("Baking in the background (process " + bake.pid() + ", log: " + files.file(AgentFiles.LOG)
-                + "); the next launch after it finishes starts faster.");
+        for (String arg : bakeJvmArgs(in.jvmArgs())) {
+            if (arg.startsWith("-Dlog4j.configurationFile=") || arg.startsWith("-Dlog4j2.configurationFile=")) continue;
+            if (arg.startsWith("-D" + Settings.DIR + "=")) continue;
+            jvmArgs.add(arg);
+        }
+
+        files.write(AgentFiles.LOG_CONFIG, BAKE_LOG_CONFIG);
+        jvmArgs.add("-Dlog4j2.configurationFile=" + files.file(AgentFiles.LOG_CONFIG));
+        jvmArgs.add("-javaagent:" + in.agentJar() + "=" + NeoForgeAgent.BACKGROUND_BAKE);
+        jvmArgs.add("-D" + Settings.DIR + "=" + files.dir);
+
+        if (!in.classPath().isEmpty()) {
+            jvmArgs.add("-cp");
+            jvmArgs.add(String.join(File.pathSeparator, in.classPath()));
+        }
+
+        Files.writeString(files.file(AgentFiles.BAKE_ARGS), ArgFiles.format(jvmArgs), StandardCharsets.UTF_8);
+
+        List<String> command = new ArrayList<>();
+        String setsid = setsid();
+        if (setsid != null) command.add(setsid);
+        command.add(in.javaCommand().toString());
+        command.add("@" + files.file(AgentFiles.BAKE_ARGS));
+        command.add(in.mainClass());
+        command.addAll(withoutSecrets(in.gameArgs()));
+        return command;
     }
 
     /**

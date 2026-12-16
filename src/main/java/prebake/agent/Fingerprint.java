@@ -9,13 +9,15 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
+import java.util.zip.CRC32;
 
 /**
  * What a bake was made from, cheap enough to compute on every launch: prebake.jar, the Java runtime, the class
- * path, the mods and Fabric's settings, with each file's size and modification time.
+ * path and the loader's libraries, the mods and the loader's settings, with each file's size and modification time.
  *
  * <p>The agent runs the baked game only if the fingerprint of the launch equals the one stored with the bake, so it
  * never starts a bake that the baked launcher would reject for a changed mod set. Mod configuration files are not
@@ -32,6 +34,7 @@ final class Fingerprint {
     static String compute(LaunchInputs in) {
         List<String> lines = new ArrayList<>();
         lines.add(FORMAT);
+        if (in.loader() != Loader.FABRIC) lines.add("loader\t" + in.loader().name().toLowerCase(Locale.ROOT));
         lines.add(line("prebake", in.agentJar()));
         lines.add("java\t" + in.javaHome() + "\t" + in.javaVersion());
         lines.add("side\t" + in.side());
@@ -39,7 +42,15 @@ final class Fingerprint {
         in.properties().forEach((key, value) -> lines.add("property\t" + key + "=" + value));
 
         for (String entry : in.classPath()) lines.add(line("classpath", in.workDir().resolve(entry)));
+        for (String entry : in.libraries()) lines.add(line("library", in.workDir().resolve(entry)));
         for (Path mod : list(in.modsDir())) lines.add(line("mod", mod));
+
+        if (in.loader() == Loader.NEOFORGE) {
+            // FML's own settings, which include dependency overrides. FML saves the file at every start, so its
+            // content counts and not its time.
+            lines.add(contentLine("file", in.gameDir().resolve("config").resolve("fml.toml")));
+            return String.join("\n", lines) + "\n";
+        }
 
         // Fabric reads these besides the class path and the mods folder.
         for (String key : List.of("fabric.gameJarPath", "fabric.gameJarPath.client", "fabric.gameJarPath.server")) {
@@ -74,10 +85,11 @@ final class Fingerprint {
                 case "prebake-fingerprint" -> "Prebake's bake format changed";
                 case "prebake" -> "prebake.jar changed";
                 case "java" -> "the Java runtime changed";
+                case "loader" -> "the mod loader changed";
                 case "side", "gameDir" -> "the game directory changed";
-                case "property" -> "the Fabric option " + parts[1].substring(0, Math.max(0, parts[1].indexOf('='))) + " changed";
+                case "property" -> "the option " + parts[1].substring(0, Math.max(0, parts[1].indexOf('='))) + " changed";
                 case "mod" -> "mod " + what + (existed ? " changed" : " was added");
-                case "classpath" -> "game or loader library " + what + (existed ? " changed" : " was added");
+                case "classpath", "library" -> "game or loader library " + what + (existed ? " changed" : " was added");
                 default -> what + " changed";
             };
         }
@@ -88,8 +100,9 @@ final class Fingerprint {
             String what = parts.length > 1 ? fileName(parts[1]) : parts[0];
             return switch (parts[0]) {
                 case "mod" -> "mod " + what + " was removed";
-                case "classpath" -> "game or loader library " + what + " was removed";
-                case "property" -> "a Fabric option was removed";
+                case "classpath", "library" -> "game or loader library " + what + " was removed";
+                case "property" -> "the option " + parts[1].substring(0, Math.max(0, parts[1].indexOf('='))) + " was removed";
+                case "loader" -> "the mod loader changed";
                 default -> what + " changed";
             };
         }
@@ -124,7 +137,24 @@ final class Fingerprint {
         return kind + "\t" + absolute + "\t" + state;
     }
 
-    /** Regular, non-hidden files directly in {@code dir}, by name: the files Fabric considers as mods. */
+    /** Like {@link #line}, with a hash of the file's content as its state: for a small file rewritten unchanged. */
+    private static String contentLine(String kind, Path path) {
+        Path absolute = path.toAbsolutePath().normalize();
+        String state;
+
+        try {
+            CRC32 crc = new CRC32();
+            byte[] content = Files.readAllBytes(absolute);
+            crc.update(content);
+            state = content.length + "\tcrc " + Long.toHexString(crc.getValue());
+        } catch (IOException e) {
+            state = "missing";
+        }
+
+        return kind + "\t" + absolute + "\t" + state;
+    }
+
+    /** Regular, non-hidden files directly in {@code dir}, by name: the files the loader considers as mods. */
     private static List<Path> list(Path dir) {
         if (!Files.isDirectory(dir)) return List.of();
 
