@@ -3,7 +3,8 @@ plugins {
 }
 
 group = "prebake"
-version = "0.1.0-SNAPSHOT"
+// Release builds pass -PprebakeVersion=<tag without the v> (see .github/workflows/build.yml).
+version = providers.gradleProperty("prebakeVersion").getOrElse("0.1.0-SNAPSHOT")
 
 val fabricLoaderVersion = providers.gradleProperty("fabricLoaderVersion").get()
 val spongeMixinVersion = providers.gradleProperty("spongeMixinVersion").get()

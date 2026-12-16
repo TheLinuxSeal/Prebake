@@ -20,8 +20,10 @@ Status: early. Dedicated servers are tested with Fabric Loader 0.20.1 on:
 
 ## Automatic mode (Java agent)
 
-Build `prebake.jar` (`./gradlew jar`, then copy `build/libs/prebake.jar` somewhere it can stay) and add one JVM
-argument to a Fabric instance or server:
+Download `prebake.jar` from the [latest release](https://github.com/TheLinuxSeal/Prebake/releases/latest), or build
+it (`./gradlew jar` makes `build/libs/prebake.jar`; each push to main also builds it, as the `prebake.jar` artifact of
+its [Build run](https://github.com/TheLinuxSeal/Prebake/actions/workflows/build.yml)). Keep it somewhere it can stay
+and add one JVM argument to a Fabric instance or server:
 
 ```
 -javaagent:/path/to/prebake.jar
