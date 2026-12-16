@@ -13,6 +13,7 @@ import java.util.Map;
 import prebake.neoforge.NeoForgeAgent;
 import prebake.util.ArgFiles;
 import prebake.util.BakeFiles;
+import prebake.util.CrashReporters;
 import prebake.util.EncodedArgs;
 
 /**
@@ -377,6 +378,7 @@ final class Relauncher {
         Map<String, String> environment = environment(in, withoutQuickPlay(in.gameArgs()));
         environment.put("ALSOFT_DRIVERS", "null");
         environment.put(PARENT_ENV, Long.toString(ProcessHandle.current().pid()));
+        CrashReporters.turnOff(environment); // closing it is no crash
         return environment;
     }
 

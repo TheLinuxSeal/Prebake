@@ -11,6 +11,7 @@ import java.util.Map;
 
 import prebake.neoforge.NeoForgeAgent;
 import prebake.util.ArgFiles;
+import prebake.util.CrashReporters;
 
 /**
  * Bakes after the game exits (or, with {@link AutoBake}, before it starts), in a separate JVM set up like the launch (same Java, JVM arguments, class path,
@@ -81,6 +82,7 @@ final class BackgroundBake {
                 .redirectOutput(files.file(AgentFiles.LOG).toFile())
                 .redirectInput(ProcessBuilder.Redirect.from(new File(LaunchInputs.isWindows() ? "NUL" : "/dev/null")));
         List.of("JAVA_TOOL_OPTIONS", "JDK_JAVA_OPTIONS", "_JAVA_OPTIONS").forEach(builder.environment()::remove);
+        CrashReporters.turnOff(builder.environment());
 
         Process bake = builder.start();
         files.lock(bake.toHandle());

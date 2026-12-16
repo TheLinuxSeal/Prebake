@@ -12,6 +12,7 @@ import java.util.List;
 
 import prebake.util.ArgFiles;
 import prebake.util.BakeFiles;
+import prebake.util.CrashReporters;
 import prebake.util.ToolJar;
 
 /**
@@ -132,10 +133,11 @@ final class BakeCommand {
                 + (client != null ? " (version " + client.versionId() + ")" : ""));
         System.out.println("[prebake] output: " + out);
 
-        Process process = new ProcessBuilder(command)
+        ProcessBuilder builder = new ProcessBuilder(command)
                 .directory(launch.workDir().toFile()) // Fabric resolves mods/, config/ and .fabric/ against the working directory
-                .inheritIO()
-                .start();
+                .inheritIO();
+        CrashReporters.turnOff(builder.environment());
+        Process process = builder.start();
 
         int status = process.waitFor();
 

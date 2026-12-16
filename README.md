@@ -55,6 +55,11 @@ error message: it is stopped, with the message. The JVM only saves an archive on
 and some JDKs have none for some options (GraalVM Community 25 has none for ZGC or `-XX:+UseCompactObjectHeaders`):
 then there is no hidden start and no archive, and the log says why.
 
+The bake and the hidden start end without the game's usual shutdown, which a crash reporting mod takes for a crash.
+Prebake turns off [Crash Assistant](https://modrinth.com/mod/crash-assistant) in both (and in `prebake bake`) by the
+switch it has for this, the environment variable `DisableEntirelyCrashAssistantModOnSystem`; the game itself keeps it.
+Crash Assistant versions before 1.10.0 (September 2025) have no such switch, and show their crash window after the bake.
+
 **A server**, or a client with `-Dprebake.auto=false`: the first launch starts as usual, and Prebake bakes in the
 background when the game exits (13 s for the Create server). The next launch starts the baked game, and the JVM saves
 the archive when it exits, which adds about 10 s to that shutdown; every launch after that uses it. With

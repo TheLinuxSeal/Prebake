@@ -280,6 +280,9 @@ class AgentPartsTest {
         Map<String, String> environment = Relauncher.trainingEnvironment(in);
         assertEquals(List.of("--gameDir", dir.toString(), "--width", "854"), List.of(EncodedArgs.decode(environment.get(EncodedArgs.ENV))));
         assertEquals("null", environment.get("ALSOFT_DRIVERS"));
+        // Crash Assistant would report the hidden game's end as a crash; the player's own game keeps it.
+        assertEquals("true", environment.get("DisableEntirelyCrashAssistantModOnSystem"));
+        assertFalse(Relauncher.environment(in).containsKey("DisableEntirelyCrashAssistantModOnSystem"));
         assertEquals(Long.toString(ProcessHandle.current().pid()), environment.get(Relauncher.PARENT_ENV));
         assertEquals(List.of("a"), Relauncher.withoutQuickPlay(List.of("a", "--server", "h", "--port", "1")));
         assertEquals(List.of("a"), Relauncher.withoutQuickPlay(List.of("a", "--quickPlayPath=x", "--quickPlaySingleplayer", "World")));
