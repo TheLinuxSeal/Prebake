@@ -307,6 +307,21 @@ similar in seconds (3.0 s baked, 5.5 s with the cache; 2.6 s and 4.2 s on 26.4):
 work (450 classes changed by Mixin, against 428) and spends more of its startup on loading data (6,549 advancements,
 recipes) and on REI's recipe displays, which baking does not touch.
 
+Native executables of the same server, measured in a later session next to the baked JVM (median of 5 runs, range in
+brackets; every native build with `-march=native`, see [Native executable](#native-executable-experimental)):
+
+| Mode | JVM start → "Done" | ms/tick |
+|---|---|---|
+| Baked (OpenJDK 25.0.5.1, G1) | 14.79 s | 7.24 (7.10–7.45) |
+| Native, GraalVM CE 25.6.5.1, Serial GC | 8.91 s | 13.00 (12.61–13.06) |
+| Native, Oracle GraalVM 25.0.4, G1, `-O3` | 6.21 s | 9.85 (9.74–11.51) |
+| Native, Oracle GraalVM 25.0.4, G1, `-O3`, PGO | 5.77 s | 8.15 (8.00–8.30) |
+
+Profile-guided optimization closes most of the gap to the JIT: 13% slower per tick, against 80% for Community
+Edition, while reaching "Done" 2.6 times sooner than the baked JVM. The profile came from a training run of this
+same workload, so this is a best case for it. Without a profile, Oracle's G1 build ran either near 9.8 or near
+11.5 ms per tick, depending on the run.
+
 Tick times of the three JVM modes are within run-to-run noise in every setup (2.13–2.38 ms on 26.4; 47.4–49.3 ms
 with Sable, where an earlier run landed either near 45 or near 48.4 ms in every mode; 7.09–7.70 ms with Create, plus
 one 8.23 ms run with the AOT cache): the bytecode is the same, so the JIT produces the same code. The gain is startup. The JDK's AOT cache barely helps Knot (7.7 s → 7.1 s to the EULA check in an
@@ -435,8 +450,9 @@ updates will need attention.
 ## Native executable (experimental)
 
 A baked server is plain classes on a flat class path, which is what GraalVM `native-image` needs: it cannot follow
-a custom class loader such as Knot. Tested on both setups above (26.4, and 1.21.1 with Sable, whose Rust physics
-engine runs through JNI) with GraalVM Community 25.6.5.1.
+a custom class loader such as Knot. Tested on the setups above (26.4, 1.21.1 with Sable, whose Rust physics
+engine runs through JNI, and the 26.3 Create pack) with GraalVM Community 25.6.5.1, and on the Create pack with
+Oracle GraalVM 25.0.4 (G1 and profile-guided optimization, [below](#oracle-graalvm-g1-and-profile-guided-optimization)).
 
 ```sh
 # 1. Training run: the baked server under GraalVM's tracing agent, which records the reflection, resource, JNI
@@ -473,6 +489,10 @@ What it takes, beyond the tracing agent's metadata (`prebake.nativeimage`, `preb
   finds no logging backend; it loads services directly instead (newer Log4j does not do this).
 - **JFR**: images are built with `--enable-monitoring=jfr`, because 1.21.x registers a Flight Recorder event
   while loading the world (and Minecraft's `/jfr` needs it anyway).
+- **HTTPS**: images are built with `--enable-url-protocols=http,https`. An image opens only file and resource
+  URLs by default, and an online server needs Mojang's services: player authentication, and the keys that check
+  chat signatures. Without it the 26.3 server hung on its first tick: its authlib turns the refused URL into an
+  `Error` that its fetch task does not catch, and the server thread then waits forever for the key set.
 - **Build fixes**: Netty is initialized at run time (one Netty jar asks for all of it at build time, which captures
   Log4j loggers in the image), and JOML is built from a copy without its Java 1.2 `package-info` classes, which
   the JVM refuses to define and which abort the build.
@@ -481,6 +501,33 @@ Limits: Community Edition has only the Serial GC; anything a training run did no
 a mod's custom entrypoint written as a method reference) fails at run time, so train with real play; mods that
 generate classes at run time beyond the two cases above will not work; every mod change needs a new bake,
 training run and build.
+
+### Oracle GraalVM: G1 and profile-guided optimization
+
+Oracle GraalVM (under Oracle's GraalVM Free Terms and Conditions, not the open-source license) adds the G1 collector
+and profile-guided optimization, which brought the Create server from 13.00 to 8.15 ms per tick ([Measurements](#measurements)).
+Extra native-image options go through `--native-image-arg`:
+
+```sh
+G=/path/to/oracle-graalvm
+arg() { for a in "$@"; do printf -- '--native-image-arg\n%s\n' "$a"; done; }
+
+# 1. An instrumented build. The JFR recording only works around a builder crash with --pgo-instrument in
+#    Oracle GraalVM 25.0.4 (JfrJvmtiAgent::retransform_classes): it sets up JFR in the builder's own JVM first.
+java -jar prebake.jar native --server-dir S --graalvm $G $(arg --gc=G1 -march=native --pgo-instrument \
+  -J-XX:StartFlightRecording=filename=/tmp/builder.jfr)
+
+# 2. Run it the way the server is used (slower than usual: 21–24 ms per tick here); stopping it writes the profile.
+NATIVE_OPTS="-Xms4G -Xmx4G -XX:ProfilesDumpFile=S/prebake/native/server.iprof" S/prebake/run-native.sh
+
+# 3. The optimized build.
+java -jar prebake.jar native --server-dir S --graalvm $G $(arg --gc=G1 -march=native -O3 \
+  --pgo=S/prebake/native/server.iprof -J-XX:StartFlightRecording=filename=/tmp/builder.jfr)
+```
+
+`-march=native` ties the executable to this machine's CPU. The builds took 5–7 minutes and 21–25 GB of RAM at peak
+on the 18-core machine; the executable is 270 MB with a profile and 625 MB without, probably because with a profile, code the training
+run never reached is compiled for size rather than speed.
 
 ## Known gaps
 
@@ -506,8 +553,8 @@ training run and build.
 1. Harden the baker: a larger mod corpus, a byte-for-byte comparison with Mixin's runtime output
    (`-Dmixin.debug.export=true`).
 2. The agent on Windows and macOS, and in Prism Launcher, the Minecraft Launcher and the Modrinth App.
-3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and G1 or profile-guided
-   optimization (Oracle GraalVM) versus the Serial GC.
+3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and profiles from real play
+   rather than a benchmark.
 4. NeoForge: more packs, a client on real hardware, and ideally an upstream hook in FancyModLoader instead of the
    agent's patches.
 

@@ -10,6 +10,8 @@
 #
 # Modes: knot, baked, baked-aot (a JDK AOT cache, recorded once by a training run of the same workload), and
 # native when prebake native has built one. BENCH_MODES picks a subset, e.g. BENCH_MODES="baked native".
+# native-<name> runs <server-dir>/prebake/run-native-<name>.sh, to compare native builds (copies of run-native.sh
+# that start other executables).
 # Runs are interleaved across modes. JAVA_OPTS (default "-Xms4G -Xmx4G") applies to every mode; the native
 # executable understands -Xms/-Xmx too.
 #
@@ -54,6 +56,7 @@ start_server() { # mode log
     baked-aot) PREBAKE_AOT=use "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     baked-aot-record) PREBAKE_AOT=record "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     native) "$server/prebake/run-native.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    native-*) "$server/prebake/run-$mode.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     *) echo "unknown mode $mode" >&2; exit 2 ;;
   esac
 

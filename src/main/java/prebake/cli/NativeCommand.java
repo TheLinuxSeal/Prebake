@@ -103,6 +103,11 @@ final class NativeCommand {
         imageArgs.add("--initialize-at-run-time=io.netty");
         // Minecraft defines JFR events (and 1.21.x registers one while loading the world); it also has /jfr.
         imageArgs.add("--enable-monitoring=jfr");
+        // Images only open file and resource URLs unless told otherwise, and an online server talks to Mojang's
+        // services over HTTPS: player authentication, and the keys that check chat signatures. Authlib 10 (Minecraft
+        // 26.3) turns the refused URL into an Error that its fetch task does not catch, after which the server
+        // thread waits forever for the services' key set on its first status update.
+        imageArgs.add("--enable-url-protocols=http,https");
         // Fabric API event invokers without class generation (see prebake.nativeimage).
         imageArgs.add("--features=prebake.nativeimage.PrebakeFeature");
         imageArgs.add("-H:+UnlockExperimentalVMOptions");
