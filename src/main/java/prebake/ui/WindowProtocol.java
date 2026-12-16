@@ -15,11 +15,13 @@ public final class WindowProtocol {
     public static final String LOG = "log";
     /** {@code status <text>}: what goes on, in a sentence. */
     public static final String STATUS = "status";
-    /** {@code buttons <show> <play>}: which buttons work, 1 or 0 each. */
+    /** {@code buttons <show> <play> <start>}: which buttons work, 1 or 0 each. */
     public static final String BUTTONS = "buttons";
     /** {@code failed <text> <seconds>}: something failed; the window says so, and answers {@link #CONTINUE}. */
     public static final String FAILED = "failed";
 
+    /** The window's answer: begin the steps (the Start button). */
+    public static final String START = "start";
     /** The window's answer: show the hidden game. */
     public static final String SHOW = "show";
     /** The window's answer: stop waiting and start the game now. */

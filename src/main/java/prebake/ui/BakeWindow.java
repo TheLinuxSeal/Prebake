@@ -57,12 +57,14 @@ import static prebake.ui.WindowProtocol.PLAY;
 import static prebake.ui.WindowProtocol.RUNNING;
 import static prebake.ui.WindowProtocol.SHOW;
 import static prebake.ui.WindowProtocol.SKIPPED;
+import static prebake.ui.WindowProtocol.START;
 import static prebake.ui.WindowProtocol.STATUS;
 import static prebake.ui.WindowProtocol.STEP;
 
 /**
- * The window a client shows while Prebake gets the game ready before it starts ({@code prebake.agent.AutoBake}): the
- * steps, the log of the one that runs, and buttons to show the hidden game or to start playing now. It runs in a JVM of
+ * The window a client shows while Prebake gets the game ready before it starts ({@code prebake.agent.AutoBake}): a
+ * Start button (the steps wait for it unless {@code -Dprebake.autoStartBaking=true}) and one to show the hidden game at
+ * the top, then the steps, the log of the one that runs, and a button to start playing now. It runs in a JVM of
  * its own, so that the game's JVM never loads AWT, and does what the agent writes to its standard input
  * ({@link WindowProtocol}). It closes when that input ends.
  */
@@ -84,7 +86,9 @@ public final class BakeWindow {
     private JProgressBar bar;
     private JTextArea log;
     private JScrollPane logScroll;
+    private JButton start;
     private JButton show;
+    private Component controlsGap;
     private JButton play;
     private JButton next;
     private Timer countdown;
@@ -144,13 +148,40 @@ public final class BakeWindow {
         title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 5));
         JLabel subtitle = new JLabel("Prebake does this once after mods change; every later start is faster.");
         subtitle.setForeground(QUIET);
+        start = new JButton("Start");
+        start.setToolTipText("Get the game ready now: bake the mods, then start the game hidden once. Prebake does this once after mods change.");
+        start.setVisible(false);
+        start.addActionListener(event -> {
+            setControls(false, show.isVisible());
+            answer(START);
+        });
+        show = new JButton("Show the hidden game");
+        show.setToolTipText("The game starts hidden once, to save a class data archive. This shows its window.");
+        show.setVisible(false);
+        show.addActionListener(event -> {
+            setControls(start.isVisible(), false);
+            answer(SHOW);
+        });
+        // Start and Show the hidden game, at the top. FlowLayout leaves out hidden buttons; the strut keeps the row's
+        // height while neither shows, so that the steps below do not move.
+        JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        controlsGap = Box.createHorizontalStrut(8);
+        controls.add(start);
+        controls.add(controlsGap);
+        controls.add(show);
+        controls.add(Box.createRigidArea(new Dimension(0, start.getPreferredSize().height)));
+        setControls(false, false);
+
         stepPanel = new JPanel(new GridBagLayout());
         for (JLabel label : new JLabel[] {title, subtitle}) label.setAlignmentX(Component.LEFT_ALIGNMENT);
+        controls.setAlignmentX(Component.LEFT_ALIGNMENT);
         stepPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         top.add(title);
         top.add(Box.createVerticalStrut(4));
         top.add(subtitle);
-        top.add(Box.createVerticalStrut(14));
+        top.add(Box.createVerticalStrut(12));
+        top.add(controls);
+        top.add(Box.createVerticalStrut(12));
         top.add(stepPanel);
         root.add(top, BorderLayout.NORTH);
 
@@ -166,19 +197,12 @@ public final class BakeWindow {
         status = new JLabel(" ");
         bar = new JProgressBar();
         bar.setIndeterminate(true);
-        show = new JButton("Show the hidden game");
-        show.setToolTipText("The game starts hidden once, to save a class data archive. This shows its window.");
-        show.setVisible(false);
-        show.addActionListener(event -> {
-            show.setVisible(false);
-            answer(SHOW);
-        });
         play = new JButton("Play now");
         play.setToolTipText("Start the game now. What is left is done later, and this launch is not faster.");
         play.setEnabled(false);
         play.addActionListener(event -> {
             play.setEnabled(false);
-            show.setVisible(false);
+            setControls(false, false);
             answer(PLAY);
         });
         next = new JButton("Continue");
@@ -189,7 +213,6 @@ public final class BakeWindow {
             answer(CONTINUE);
         });
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
-        buttons.add(show);
         buttons.add(play);
         buttons.add(next);
         bottom.add(status, BorderLayout.NORTH);
@@ -258,16 +281,24 @@ public final class BakeWindow {
             }
             case STATUS -> status.setText(WindowProtocol.fields(line, 2)[1]);
             case BUTTONS -> {
-                String[] fields = WindowProtocol.fields(line, 3);
-                // Shown only while there is a hidden game: a greyed-out button reads like an enabled one in some looks.
-                show.setVisible(fields[1].equals("1"));
+                String[] fields = WindowProtocol.fields(line, 4);
+                // Start and Show the hidden game show only while they work: a greyed-out button reads like an enabled
+                // one in some looks.
+                boolean waiting = fields[3].equals("1");
+                setControls(waiting, fields[1].equals("1"));
                 play.setEnabled(fields[2].equals("1"));
+
+                if (waiting) {
+                    frame.getRootPane().setDefaultButton(start);
+                    start.requestFocusInWindow();
+                    frame.toFront();
+                }
             }
             case FAILED -> {
                 String[] fields = WindowProtocol.fields(line, 3);
                 status.setText(fields[1]);
                 status.setForeground(BAD);
-                show.setVisible(false);
+                setControls(false, false);
                 play.setVisible(false);
                 bar.setIndeterminate(false);
                 bar.setVisible(false);
@@ -277,6 +308,14 @@ public final class BakeWindow {
                 // Unknown: from a newer agent.
             }
         }
+    }
+
+    /** Which of the buttons at the top show; the gap between them only with both. */
+    private void setControls(boolean startShown, boolean showShown) {
+        start.setVisible(startShown);
+        show.setVisible(showShown);
+        controlsGap.setVisible(startShown && showShown);
+        if (!startShown && frame.getRootPane().getDefaultButton() == start) frame.getRootPane().setDefaultButton(null);
     }
 
     private void appendLog(StringBuilder lines) {

@@ -24,6 +24,13 @@ interface Progress {
 
     void buttons(boolean show, boolean play);
 
+    /**
+     * Before the first step: waits until the player presses Start ({@link WindowProtocol#START}). False if they chose
+     * Play now, or closed the window, instead. True at once where there is nothing to press: in the console, or once
+     * the window is gone (it exits at once without a display).
+     */
+    boolean awaitStart();
+
     /** The player's next request ({@link WindowProtocol#SHOW}, {@link WindowProtocol#PLAY}), or null. */
     String request();
 
@@ -38,13 +45,14 @@ interface Progress {
         private final BufferedWriter input;
         private final ConcurrentLinkedQueue<String> requests = new ConcurrentLinkedQueue<>();
         private final Console console = new Console();
+        private final Thread reader;
         private volatile boolean gone;
 
-        private Window(Process process) {
+        Window(Process process) {
             this.process = process;
             this.input = new BufferedWriter(new OutputStreamWriter(process.getOutputStream(), StandardCharsets.UTF_8));
 
-            Thread reader = new Thread(this::readRequests, "prebake window requests");
+            reader = new Thread(this::readRequests, "prebake window requests");
             reader.setDaemon(true);
             reader.start();
         }
@@ -121,7 +129,37 @@ interface Progress {
 
         @Override
         public void buttons(boolean show, boolean play) {
-            send(WindowProtocol.BUTTONS, show ? "1" : "0", play ? "1" : "0");
+            send(WindowProtocol.BUTTONS, show ? "1" : "0", play ? "1" : "0", "0");
+        }
+
+        @Override
+        public boolean awaitStart() {
+            send(WindowProtocol.BUTTONS, "0", "1", "1");
+            send(WindowProtocol.STATUS, "Press Start to get the game ready, or Play now to start it as usual this time.");
+
+            for (int polls = 0; ; polls++) {
+                boolean open = usable();
+                if (!open) awaitReader(); // an answer sent just before the window went still counts
+
+                // Said once the window has stayed: without a display or AWT, its JVM exits at once, and nothing waits.
+                if (open && polls == 20) {
+                    Log.info("Prebake's window waits for Start (-D" + Settings.AUTO_START + "=true starts at once).");
+                }
+
+                String request;
+
+                while ((request = requests.poll()) != null) {
+                    if (WindowProtocol.START.equals(request)) {
+                        send(WindowProtocol.BUTTONS, "0", "0", "0");
+                        return true;
+                    }
+
+                    if (WindowProtocol.PLAY.equals(request)) return false;
+                }
+
+                if (!open) return true;
+                sleep(100);
+            }
         }
 
         @Override
@@ -137,6 +175,14 @@ interface Progress {
             while (usable() && System.nanoTime() < until) {
                 if (WindowProtocol.CONTINUE.equals(requests.poll())) return;
                 sleep(100);
+            }
+        }
+
+        private void awaitReader() {
+            try {
+                reader.join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
             }
         }
 
@@ -180,6 +226,11 @@ interface Progress {
 
         @Override
         public void buttons(boolean show, boolean play) {
+        }
+
+        @Override
+        public boolean awaitStart() {
+            return true;
         }
 
         @Override

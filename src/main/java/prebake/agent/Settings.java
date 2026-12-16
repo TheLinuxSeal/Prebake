@@ -23,6 +23,18 @@ final class Settings {
      * {@code false} on a server.
      */
     static final String AUTO = "prebake.auto";
+    /**
+     * {@code true}: with {@link #AUTO}, Prebake's window starts its steps at once. {@code false} (default): it waits
+     * until the player presses Start (or Play now, to start the game as usual this time). Without the window (no
+     * display, or a Java without AWT) there is nothing to press, and the steps start at once.
+     */
+    static final String AUTO_START = "prebake.autoStartBaking";
+    /**
+     * {@code true}: compile the game to machine code (a GraalVM native executable). Not available at launch yet: the
+     * agent says so and starts the game on the JVM. {@code prebake native} builds one for a Fabric dedicated server, by
+     * hand. Default {@code false}.
+     */
+    static final String NATIVE = "prebake.native";
     /** {@code true}: print stack traces with warnings. */
     static final String DEBUG = "prebake.debug";
 
@@ -47,6 +59,14 @@ final class Settings {
         return client && displayAvailable(System.getProperty("os.name", ""), System.getenv("DISPLAY"));
     }
 
+    static boolean autoStart() {
+        return flag(AUTO_START);
+    }
+
+    static boolean nativeRequested() {
+        return flag(NATIVE);
+    }
+
     /** Whether a window can open: on Linux and other X11 systems, only with an X display (Java's AWT needs one). */
     static boolean displayAvailable(String osName, String display) {
         if (Boolean.getBoolean("java.awt.headless")) return false;
@@ -63,6 +83,10 @@ final class Settings {
     static Path bakeDir(Path workDir, Path gameDir) {
         String dir = System.getProperty(DIR);
         return dir != null ? workDir.resolve(dir).toAbsolutePath().normalize() : gameDir.resolve(".prebake");
+    }
+
+    private static boolean flag(String key) {
+        return Boolean.parseBoolean(System.getProperty(key, "false").trim());
     }
 
     private static String value(String key, String fallback) {

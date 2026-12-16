@@ -25,7 +25,8 @@ import static prebake.ui.WindowProtocol.SKIPPED;
  * client with a display). Instead of starting as usual and baking after the game exits, it bakes first. Then, on a
  * client, it starts the baked game hidden once, so that the JVM saves the class data archive ({@link Training}).
  * Then the player's game starts, baked. A client shows all this in Prebake's window ({@code prebake.ui.BakeWindow}),
- * with buttons to show the hidden game or to start playing at once; a server shows the bake's log in its console.
+ * which waits for the player to press Start first (unless {@link Settings#AUTO_START}), with buttons to show the hidden
+ * game or to start playing at once; a server shows the bake's log in its console.
  *
  * <p>As in the rest of the launch hook, nothing here may stop the game from starting: whatever fails, the game
  * starts, as usual or baked.
@@ -46,6 +47,7 @@ final class AutoBake implements AutoCloseable {
     private final AgentFiles files;
     private Progress progress;
     private boolean recordShown;
+    private boolean begun;
     private String summary;
 
     private AutoBake(LaunchInputs in, AgentFiles files) {
@@ -72,9 +74,32 @@ final class AutoBake implements AutoCloseable {
         return progress;
     }
 
+    /**
+     * Before the first step: unless {@link Settings#AUTO_START}, Prebake's window waits for the player to press Start.
+     * False if they chose to play now instead: the game starts as usual, and the window opens again at the next launch.
+     */
+    private boolean begin() {
+        if (begun) return true;
+        begun = true;
+        return Settings.autoStart() || progress.awaitStart();
+    }
+
+    /** The player chose Play now before Start: the game starts as usual, and the window opens again next time. */
+    private boolean playAsUsual() {
+        Log.info("Play now, as asked: " + in.loader().asUsual() + ". Prebake's window opens again at the next launch.");
+        return false;
+    }
+
     /** A bake started earlier still runs: waits for it. False if the player would rather play now. */
     boolean awaitRunningBake(ProcessHandle bake) {
         Progress p = progress(true);
+
+        if (!begin()) {
+            Log.info("Play now, as asked: " + in.loader().asUsual() + ". The bake that started earlier goes on (process "
+                    + bake.pid() + "), and the next launch after it finishes starts faster.");
+            return false;
+        }
+
         p.step(BAKE, RUNNING, BAKE_LABEL, "a bake started earlier is still running");
         p.status("Waiting for a bake that started earlier.");
         Log.info("A bake for this game is still running (process " + bake.pid() + "); waiting for it (log: "
@@ -88,6 +113,8 @@ final class AutoBake implements AutoCloseable {
     /** Bakes now. True once there is a bake for {@code fingerprint}; false to start as usual. */
     boolean bake(String reason, String fingerprint) throws IOException {
         Progress p = progress(true);
+        if (!begin()) return playAsUsual();
+
         Process bake = BackgroundBake.start(in, files);
 
         if (bake == null) {
@@ -167,6 +194,13 @@ final class AutoBake implements AutoCloseable {
         }
 
         Progress p = progress(false);
+
+        if (!begin()) {
+            p.step(RECORD, SKIPPED, "", "the game saves it when it exits instead");
+            Log.info("Play now, as asked: starting the baked game, which saves the class data archive when it exits.");
+            return;
+        }
+
         Path log = files.file(in.side() + "-" + AgentFiles.TRAINING_LOG);
         Process game;
 

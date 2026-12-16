@@ -355,6 +355,24 @@ class AgentPartsTest {
     }
 
     @Test
+    void autoStartAndNativeAreOffByDefault() {
+        assertFalse(Settings.autoStart());
+        assertFalse(Settings.nativeRequested());
+
+        System.setProperty(Settings.AUTO_START, " TRUE ");
+        System.setProperty(Settings.NATIVE, "true");
+        try {
+            assertTrue(Settings.autoStart());
+            assertTrue(Settings.nativeRequested());
+            System.setProperty(Settings.AUTO_START, "yes");
+            assertFalse(Settings.autoStart(), "only true turns it on");
+        } finally {
+            System.clearProperty(Settings.AUTO_START);
+            System.clearProperty(Settings.NATIVE);
+        }
+    }
+
+    @Test
     void logTailReturnsFinishedLines() throws IOException {
         Path log = dir.resolve("bake.log");
         try (LogTail tail = new LogTail(log)) {

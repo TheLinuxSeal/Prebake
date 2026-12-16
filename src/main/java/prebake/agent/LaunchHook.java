@@ -54,6 +54,12 @@ public final class LaunchHook {
     }
 
     private static void decide(LaunchInputs in) throws Exception {
+        if (Settings.nativeRequested()) {
+            Log.info("-D" + Settings.NATIVE + "=true: compiling the game to machine code is not available at launch yet, so it "
+                    + "runs on the JVM as usual. (prebake native builds a native executable of a Fabric dedicated server, by "
+                    + "hand: see the README.)");
+        }
+
         AgentFiles files = new AgentFiles(Settings.bakeDir(in.workDir(), in.gameDir()), in.side());
 
         try (AutoBake auto = AutoBake.forLaunch(in, files)) {

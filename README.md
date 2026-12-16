@@ -33,7 +33,8 @@ In Prism Launcher: Edit instance → Settings → Java → JVM arguments. In the
 Edit → More options → JVM arguments. For a server: `java -javaagent:prebake.jar -jar fabric-server-launch.jar nogui`.
 
 **A client** gets the game ready before it starts, the first time and whenever mods change. A small window shows
-each step and its log:
+each step and its log. The steps begin when you press **Start** at the top of the window (with
+`-Dprebake.autoStartBaking=true`, at once):
 
 1. **Bake mods and Mixins**, in a JVM set up like the launch (9 s for the 26.4 client here, 16 s for the Connector
    pack below; log in `.prebake/bake.log` in the game directory).
@@ -43,11 +44,12 @@ each step and its log:
    for the 26.4 client here, about a minute for the Connector pack). Log in `.prebake/client-training.log`.
 3. **Start the game**, baked, with the archive. Every later launch starts this way at once, without the window.
 
-"Show the hidden game" shows step 2's window, which still closes once the game has loaded. "Play now", or closing
-the window, starts the game at once: as usual during the bake, which goes on in the background for the next launch,
-and baked but without the archive during step 2, in which case the game saves the archive when it exits. The window
-needs a display and a Java with AWT (some Linux distributions package Java without it); without either, the steps
-run the same and their logs go to the launcher's log.
+"Show the hidden game", next to Start, shows step 2's window, which still closes once the game has loaded. "Play
+now", or closing the window, starts the game at once: before Start, as usual, with nothing baked (the window opens
+again at the next launch); during the bake, as usual, while the bake goes on in the background for the next launch;
+during step 2, baked but without the archive, which the game then saves when it exits. The window needs a display and
+a Java with AWT (some Linux distributions package Java without it); without either there is nothing to press, so the
+steps start at once, and their logs go to the launcher's log.
 
 If the hidden game fails (an error, a crash), its archive is not kept, and the game starts as usual, where any error
 shows. A hidden game that has not opened its window and has loaded no class for 2 minutes is likely waiting on an
@@ -84,7 +86,10 @@ hold the player's access token, which Prism Launcher deliberately keeps off the 
 Options, as JVM arguments next to `-javaagent`: `-Dprebake.enabled=false` (do nothing), `-Dprebake.auto=true|false`
 (bake before the game starts; default: on for a client with a display, off for a server), `-Dprebake.cache=off` (no
 class data archive), `-Dprebake.relaunch=child` (always a child process), `-Dprebake.dir=DIR` (instead of
-`<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings).
+`<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings), `-Dprebake.autoStartBaking=true` (the
+window's steps start without waiting for Start), `-Dprebake.native=true` (compile the game to machine code: not
+available at launch yet, so the agent says so and starts the game on the JVM; `prebake native`, below, builds a
+Fabric dedicated server by hand).
 
 To bake again although nothing in the fingerprint changed, launch once with `--force-rebake` after the agent jar:
 `-javaagent:/path/to/prebake.jar=--force-rebake`. That launch starts with Fabric as usual (the old bake is not used
