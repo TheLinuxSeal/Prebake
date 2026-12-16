@@ -101,7 +101,11 @@ each class from the bake instead, and repeats the setup calls of Mixin config pl
 and the rest of FML run as usual, so the bake saves the transformation work but not the loader's own startup.
 Classes NeoForge refuses to load (mixin classes, other-side classes, classes whose mixins cannot apply) are refused
 the same way. The agent takes over in BootstrapLauncher's main method, which every NeoForge launch goes through
-whatever the launcher's own main class (tried with a stand-in for Prism Launcher's, not with Prism itself).
+whatever the launcher's own main class. Prism Launcher starts NeoForge through ForgeWrapper, which applies NeoForge's
+JVM arguments (module path, `--add-opens`, system properties) inside the running JVM rather than on the command line.
+The agent loads no ASM before ForgeWrapper has made it a module. The bake and the relaunch take those arguments from
+NeoForge's installer, as ForgeWrapper does. Tried with Prism's ForgeWrapper build and a stand-in for Prism's own main
+class, on Java 21 and 25, not with Prism itself.
 
 The class data archive needs **Java 25**. On Java 21 the JVM crashes on archived classes from custom class loaders
 when it resolves their enclosing or nest class ([JDK-8369021](https://bugs.openjdk.org/browse/JDK-8369021),

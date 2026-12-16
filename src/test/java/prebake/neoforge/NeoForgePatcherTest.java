@@ -8,8 +8,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.instrument.ClassFileTransformer;
+import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.net.URL;
+import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.TreeMap;
@@ -46,7 +50,7 @@ class NeoForgePatcherTest {
     void classLoaderUsesTheBakeWhenThereIsOne() throws Exception {
         writeBake(dir, "server", "a.Changed", new byte[] {1, 2, 3}, "a.Refused\terror\ta.Refused is invalid\n");
         Hooks.setUp(Hooks.Mode.BAKED, dir, "server", null);
-        Object loader = define(LOADER, NeoForgePatcher.patchClassLoader(transformingClassLoader())).getDeclaredConstructor().newInstance();
+        Object loader = define(LOADER, NeoForgePatches.patchClassLoader(transformingClassLoader())).getDeclaredConstructor().newInstance();
         Method transform = loader.getClass().getDeclaredMethod("maybeTransformClassBytes", byte[].class, String.class, String.class);
         transform.setAccessible(true);
 
@@ -59,7 +63,7 @@ class NeoForgePatcherTest {
 
     @Test
     void classLoaderTransformsAsUsualWithoutABake() throws Exception {
-        Object loader = define(LOADER, NeoForgePatcher.patchClassLoader(transformingClassLoader())).getDeclaredConstructor().newInstance();
+        Object loader = define(LOADER, NeoForgePatches.patchClassLoader(transformingClassLoader())).getDeclaredConstructor().newInstance();
         Method transform = loader.getClass().getDeclaredMethod("maybeTransformClassBytes", byte[].class, String.class, String.class);
         transform.setAccessible(true);
 
@@ -70,7 +74,7 @@ class NeoForgePatcherTest {
 
     @Test
     void launchHandlerCallsTheHookFirst() throws Exception {
-        Class<?> handler = define(HANDLER, NeoForgePatcher.patchLaunchHandler(launchHandler(), true));
+        Class<?> handler = define(HANDLER, NeoForgePatches.patchLaunchHandler(launchHandler(), true));
         Method runTarget = handler.getDeclaredMethod("runTarget", String.class, String[].class, ModuleLayer.class);
         runTarget.setAccessible(true);
 
@@ -83,7 +87,7 @@ class NeoForgePatcherTest {
     @Test
     void backgroundBakeKeepsItsLogging() throws Exception {
         for (boolean keep : new boolean[] {true, false}) {
-            Class<?> handler = define(HANDLER, NeoForgePatcher.patchLaunchHandler(launchHandler(), keep));
+            Class<?> handler = define(HANDLER, NeoForgePatches.patchLaunchHandler(launchHandler(), keep));
             Method logging = handler.getDeclaredMethod("overwriteLoggingConfiguration", ModuleLayer.class);
             logging.setAccessible(true);
 
@@ -94,7 +98,7 @@ class NeoForgePatcherTest {
 
     @Test
     void mainCallsTheLaunchHookFirst() throws Exception {
-        Class<?> main = define(MAIN, NeoForgePatcher.patchMain(bootstrapLauncher(), MainHook.class.getName(), "call", false));
+        Class<?> main = define(MAIN, NeoForgePatches.patchMain(bootstrapLauncher(), MainHook.class.getName(), "call", false));
         String[] args = {"--launchTarget", "forgeserver", "nogui"};
 
         main.getMethod("main", String[].class).invoke(null, (Object) args);
@@ -104,24 +108,43 @@ class NeoForgePatcherTest {
 
     @Test
     void relaunchedMainTakesItsArgumentsFromTheHook() throws Exception {
-        Class<?> main = define(MAIN, NeoForgePatcher.patchMain(bootstrapLauncher(), MainHook.class.getName(), "replace", true));
+        Class<?> main = define(MAIN, NeoForgePatches.patchMain(bootstrapLauncher(), MainHook.class.getName(), "replace", true));
         main.getMethod("main", String[].class).invoke(null, (Object) new String[0]);
         assertEquals(2, main.getField("ran").get(null)); // the body sees MainHook.replace's two arguments
     }
 
     @Test
     void bakeOpensNoEarlyWindow() throws Exception {
-        Class<?> handler = define(WINDOW, NeoForgePatcher.patchWindowHandler(windowHandler()));
+        Class<?> handler = define(WINDOW, NeoForgePatches.patchWindowHandler(windowHandler()));
         handler.getMethod("load", String.class, String[].class).invoke(null, "forgeclient", new String[0]);
         assertEquals(NeoForgePatcher.BAKE_LAUNCH_TARGET, handler.getField("target").get(null));
     }
 
     @Test
     void patchingFailsLoudlyWithoutTheMethods() {
-        assertThrows(IllegalStateException.class, () -> NeoForgePatcher.patchClassLoader(emptyClass(LOADER)));
-        assertThrows(IllegalStateException.class, () -> NeoForgePatcher.patchLaunchHandler(emptyClass(HANDLER), false));
-        assertThrows(IllegalStateException.class, () -> NeoForgePatcher.patchMain(emptyClass(MAIN), MainHook.class.getName(), "call", false));
-        assertThrows(IllegalStateException.class, () -> NeoForgePatcher.patchWindowHandler(emptyClass(WINDOW)));
+        assertThrows(IllegalStateException.class, () -> NeoForgePatches.patchClassLoader(emptyClass(LOADER)));
+        assertThrows(IllegalStateException.class, () -> NeoForgePatches.patchLaunchHandler(emptyClass(HANDLER), false));
+        assertThrows(IllegalStateException.class, () -> NeoForgePatches.patchMain(emptyClass(MAIN), MainHook.class.getName(), "call", false));
+        assertThrows(IllegalStateException.class, () -> NeoForgePatches.patchWindowHandler(emptyClass(WINDOW)));
+    }
+
+    /**
+     * The transformer the agent installs in premain loads without ASM: ForgeWrapper (Prism Launcher) makes NeoForge's
+     * ASM a module only later, which fails if ASM came from the class path first.
+     */
+    @Test
+    void launchPatcherNeedsNoAsmUntilItPatches() throws Exception {
+        URL classes = NeoForgePatcher.class.getProtectionDomain().getCodeSource().getLocation();
+
+        try (URLClassLoader withoutAsm = new URLClassLoader(new URL[] {classes}, ClassLoader.getPlatformClassLoader())) {
+            Class<?> patcher = Class.forName(NeoForgePatcher.class.getName(), true, withoutAsm); // links: verifies
+            Method launch = patcher.getDeclaredMethod("launch", Instrumentation.class);
+            launch.setAccessible(true);
+            ClassFileTransformer transformer = (ClassFileTransformer) launch.invoke(null, (Object) null);
+
+            assertNull(transformer.transform(null, withoutAsm, "java/lang/Object", null, null, new byte[0]));
+            assertThrows(ClassNotFoundException.class, () -> withoutAsm.loadClass("org.objectweb.asm.ClassVisitor"));
+        }
     }
 
     /** Stands in for {@code prebake.agent.LaunchHook}; found through the system class loader, as the patch does. */

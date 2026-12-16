@@ -42,7 +42,8 @@ import prebake.util.ToolJar;
  *                    Fabric; some launchers set them at run time), and for NeoForge its {@code --fml.*} and
  *                    {@code --launchTarget} arguments
  * @param mainClass   the launch's main class (NeoForge's launch is repeated with it; not kept in {@link #write})
- * @param jvmArgs     the JVM's own arguments (not kept in {@link #write})
+ * @param jvmArgs     the JVM's own arguments, and for a NeoForge launch through ForgeWrapper those it applied at run
+ *                    time ({@link ForgeWrapperArgs}; not kept in {@link #write})
  * @param gameArgs    the arguments of the main method (not kept in {@link #write}: they may hold an access token)
  */
 record LaunchInputs(Loader loader, String side, Path agentJar, Path javaCommand, String javaHome, String javaVersion,
@@ -111,17 +112,27 @@ record LaunchInputs(Loader loader, String side, Path agentJar, Path javaCommand,
             }
         }
 
+        List<String> jvmArgs = new ArrayList<>(ManagementFactory.getRuntimeMXBean().getInputArguments());
+        List<String> modulePath = paths(System.getProperty("jdk.module.path"));
+
+        if (modulePath.isEmpty()) {
+            // Started through ForgeWrapper (Prism Launcher's NeoForge launch), which applied NeoForge's module path
+            // and other JVM arguments at run time: the bake and the relaunch need them on their command line.
+            List<String> wrapperArgs = ForgeWrapperArgs.of(gameArgs);
+            jvmArgs.addAll(wrapperArgs);
+            modulePath = paths(ForgeWrapperArgs.modulePath(wrapperArgs));
+        }
+
         List<String> libraries = new ArrayList<>();
-        libraries.addAll(paths(System.getProperty("jdk.module.path")));
+        libraries.addAll(modulePath);
         libraries.addAll(paths(System.getProperty("legacyClassPath")));
         libraries.addAll(neoForgeGameJars(workDir, properties, side));
 
         // The hook runs in BootstrapLauncher's main method, which a launcher may call from its own main class
-        // (Prism Launcher's EntryPoint, for example): the launch is repeated with BootstrapLauncher itself.
+        // (Prism Launcher's EntryPoint, through ForgeWrapper): the launch is repeated with BootstrapLauncher itself.
         return new LaunchInputs(Loader.NEOFORGE, side, agentJar, javaCommand(javaHome), javaHome.toString(),
                 System.getProperty("java.vm.version"), workDir, gameDir, gameDir.resolve("mods"), classPath(agentJar),
-                libraries, properties, NeoForgeAgent.MAIN_CLASS, ManagementFactory.getRuntimeMXBean().getInputArguments(),
-                gameArgs);
+                libraries, properties, NeoForgeAgent.MAIN_CLASS, jvmArgs, gameArgs);
     }
 
     /** {@code client} or {@code server}, from {@code --launchTarget} (forgeclient, forgeserver, ...). */
