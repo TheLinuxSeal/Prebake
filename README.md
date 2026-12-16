@@ -186,6 +186,11 @@ classes. Connector runs the Fabric mods' `preLaunch` entrypoints before Minecraf
 (Debugify's starts MixinExtras), so a baked launch sets up what Mixin would at the first game class rather than at
 Minecraft's main class. Errors in the log match a normal start; Debugify's list of fixes does not (see below).
 
+**Another pack, on a desktop with a GPU**: a second Create Aeronautics client of about 110 NeoForge mods (among
+them Create Big Cannons, Sable, KubeJS, Sodium, Iris, Lithium, voxy, ModernFix and Crash Assistant), started side by
+side with and without Prebake, the one without it first. Baked with the archive it reached the title screen in about
+25–30 s, as usual in about 45–50 s. One run, timed by hand.
+
 ## Quick start (by hand)
 
 Needs JDK 25 for Minecraft 26.x (JDK 21 for 1.20.5–1.21.x), `curl` and `jq`.
@@ -617,7 +622,7 @@ run never reached is compiled for size rather than speed.
   (GraalVM Community's JDK; Debian's Java 25 package has no AWT, so the steps went to the console there). A hidden
   window under Wayland, with a window manager, or with 26.x's Vulkan renderer has not been tried. If a hidden game
   stops drawing, it is closed 30 s after its last new class, and the JVM exits a minute later if it does not close.
-- **Only the mods above have been tried.**
+- **Only the mods above have been tried**, with one more NeoForge pack on a desktop (see [NeoForge](#neoforge-experimental)).
 - **The JDK AOT cache needs `-XX:-AOTClassLinking`** on the OpenJDK 25.0.5 build used here: with class linking
   on, the JVM crashed while writing the cache. The run script adds the flag; `PREBAKE_AOT_LINKING=1` removes it.
 
