@@ -205,16 +205,19 @@ class AgentPartsTest {
     @Test
     void archiveIsNotTriedForeverWhenTheGameIsStoppedBeforeItIsSaved() throws IOException {
         AgentFiles files = new AgentFiles(dir, "client");
-        for (int i = 0; i < Relauncher.ARCHIVE_ATTEMPTS; i++) assertTrue(Relauncher.useArchive(files, 0, List.of()));
-        assertFalse(Relauncher.useArchive(files, 0, List.of()));
-        assertFalse(Relauncher.useArchive(files, 0, List.of()));
+        for (int i = 0; i < Relauncher.ARCHIVE_ATTEMPTS; i++) assertTrue(Relauncher.useArchive(files, 0, List.of(), true));
+        assertFalse(Relauncher.useArchive(files, 0, List.of(), true));
+        assertFalse(Relauncher.useArchive(files, 0, List.of(), true));
 
         // Once there is an archive, the count starts over.
         Files.createFile(files.cdsArchive());
-        assertTrue(Relauncher.useArchive(files, 0, List.of()));
+        assertTrue(Relauncher.useArchive(files, 0, List.of(), true));
         assertFalse(Files.exists(files.file(prebake.util.BakeFiles.archiveAttempts("client"))));
         Files.delete(files.cdsArchive());
-        assertTrue(Relauncher.useArchive(files, 0, List.of()));
+        assertTrue(Relauncher.useArchive(files, 0, List.of(), true));
+
+        // Without the JDK's base archive, the JVM saves none.
+        assertFalse(Relauncher.useArchive(new AgentFiles(dir.resolve("other"), "client"), 0, List.of(), false));
     }
 
     @Test
@@ -223,11 +226,11 @@ class AgentPartsTest {
         Path jar = Files.createFile(dir.resolve("game.jar"));
         Path empty = Files.createDirectory(dir.resolve("empty"));
         Path classes = Files.createDirectory(dir.resolve("classes"));
-        assertTrue(Relauncher.useArchive(files, 0, List.of(jar.toString(), empty.toString(), "", dir.resolve("gone").toString())));
+        assertTrue(Relauncher.useArchive(files, 0, List.of(jar.toString(), empty.toString(), "", dir.resolve("gone").toString()), true));
 
         Files.createFile(classes.resolve("Main.class"));
         assertEquals(classes.toString(), Relauncher.nonEmptyDirectory(List.of(jar.toString(), classes.toString())));
-        assertFalse(Relauncher.useArchive(files, 0, List.of(jar.toString(), classes.toString())));
+        assertFalse(Relauncher.useArchive(files, 0, List.of(jar.toString(), classes.toString()), true));
     }
 
     @Test
@@ -249,6 +252,127 @@ class AgentPartsTest {
         assertEquals("a", LaunchInputs.argument(List.of("--gameDir", "a"), "--gameDir", "."));
         assertEquals("b", LaunchInputs.argument(List.of("--gameDir=b"), "--gameDir", "."));
         assertEquals(".", LaunchInputs.argument(List.of("--gameDir"), "--gameDir", "."));
+    }
+
+    @Test
+    void hiddenStartRunsTheBakedGameWithTheAgentAndItsOwnLogging() throws IOException {
+        Path agentJar = Files.createFile(dir.resolve("prebake.jar"));
+        LaunchInputs in = inputs(agentJar, List.of("-javaagent:prebake.jar", "-Xmx4G", "-Dlog4j.configurationFile=client-1.12.xml"),
+                List.of("--gameDir", dir.toString(), "--quickPlayMultiplayer", "example.org", "--fullscreen", "--width", "854"));
+        AgentFiles files = new AgentFiles(dir.resolve(".prebake"), "client");
+
+        List<String> command = Relauncher.trainingCommand(in, files);
+        assertEquals("prebake.runtime.BakedClientMain", command.getLast());
+        assertTrue(command.containsAll(List.of("-Xmx4G", "-XX:SharedArchiveFile=" + files.cdsArchive(),
+                "-XX:+AllowArchivingWithJavaAgent", "-javaagent:" + agentJar + "=training", "-Dprebake.training=true",
+                "-Dlog4j2.configurationFile=" + files.file(AgentFiles.LOG_CONFIG))), command.toString());
+        assertFalse(command.contains("-Dlog4j.configurationFile=client-1.12.xml"));
+        assertTrue(Files.readString(files.file(AgentFiles.LOG_CONFIG)).contains("SYSTEM_OUT"));
+
+        // An archive the hidden start saved needs the option at every later start on that Java, and only then.
+        assertFalse(Relauncher.command(in, files, true).contains("-XX:+AllowArchivingWithJavaAgent"));
+        Relauncher.archiveSavedWithAgent(in, files);
+        assertTrue(Relauncher.command(in, files, true).contains("-XX:+AllowArchivingWithJavaAgent"));
+        assertEquals(1, Relauncher.trainingCommand(in, files).stream().filter("-XX:+AllowArchivingWithJavaAgent"::equals).count());
+        files.write("client-" + AgentFiles.ARCHIVE_AGENT, "21.0.9+10\n");
+        assertFalse(Relauncher.command(in, files, true).contains("-XX:+AllowArchivingWithJavaAgent"));
+
+        Map<String, String> environment = Relauncher.trainingEnvironment(in);
+        assertEquals(List.of("--gameDir", dir.toString(), "--width", "854"), List.of(EncodedArgs.decode(environment.get(EncodedArgs.ENV))));
+        assertEquals("null", environment.get("ALSOFT_DRIVERS"));
+        assertEquals(Long.toString(ProcessHandle.current().pid()), environment.get(Relauncher.PARENT_ENV));
+        assertEquals(List.of("a"), Relauncher.withoutQuickPlay(List.of("a", "--server", "h", "--port", "1")));
+        assertEquals(List.of("a"), Relauncher.withoutQuickPlay(List.of("a", "--quickPlayPath=x", "--quickPlaySingleplayer", "World")));
+    }
+
+    @Test
+    void neoForgeHiddenStartHasItsOwnArgumentFile() throws IOException {
+        Path agentJar = Files.createFile(dir.resolve("prebake.jar"));
+        LaunchInputs in = new LaunchInputs(Loader.NEOFORGE, "client", agentJar, Path.of("/jdk/bin/java"), "/jdk", "25+1", dir, dir,
+                dir.resolve("mods"), List.of(), List.of(), new TreeMap<>(), "cpw.mods.bootstraplauncher.BootstrapLauncher",
+                List.of("-javaagent:prebake.jar", "-Xmx8G", "-Dlog4j2.configurationFile=mine.xml"), List.of("--launchTarget", "forgeclient"));
+        AgentFiles files = new AgentFiles(dir.resolve(".prebake"), "client");
+
+        List<String> relaunch = prebake.util.ArgFiles.parse(Files.readString(Path.of(Relauncher.neoForgeCommand(in, files).get(1).substring(1))));
+        List<String> command = Relauncher.trainingCommand(in, files);
+        assertEquals(List.of("/jdk/bin/java", "@" + files.file("client-" + AgentFiles.TRAINING_ARGS), in.mainClass()), command);
+
+        List<String> jvmArgs = prebake.util.ArgFiles.parse(Files.readString(files.file("client-" + AgentFiles.TRAINING_ARGS)));
+        assertTrue(jvmArgs.containsAll(List.of("-Xmx8G", "-Dprebake.training=true", "-javaagent:" + agentJar + "=baked",
+                "-Dlog4j2.configurationFile=" + files.file(AgentFiles.LOG_CONFIG))), jvmArgs.toString());
+        assertFalse(jvmArgs.contains("-Dlog4j2.configurationFile=mine.xml"));
+        // The player's own start keeps the launch's logging and has no hidden window.
+        assertTrue(relaunch.contains("-Dlog4j2.configurationFile=mine.xml"));
+        assertFalse(relaunch.contains("-Dprebake.training=true"));
+        assertEquals(relaunch, prebake.util.ArgFiles.parse(Files.readString(files.file("client-" + AgentFiles.RELAUNCH_ARGS))));
+    }
+
+    @Test
+    void noArchiveWithoutTheJdksBaseArchive() {
+        assertFalse(Relauncher.noBaseArchive("mixed mode, sharing", List.of()));
+        assertTrue(Relauncher.noBaseArchive("mixed mode", List.of("-XX:+UseCompactObjectHeaders")));
+        // Turned off on purpose: the baked game's own options replace that.
+        assertFalse(Relauncher.noBaseArchive("mixed mode", List.of("-Xshare:off")));
+    }
+
+    @Test
+    void hiddenStartOnlyWhenTheArchiveIsStillToBeSaved() throws IOException {
+        Path agentJar = Files.createFile(dir.resolve("prebake.jar"));
+        LaunchInputs in = inputs(agentJar, List.of(), List.of());
+        AgentFiles files = new AgentFiles(dir.resolve(".prebake"), "client");
+        Files.createDirectories(files.dir);
+
+        assertTrue(Relauncher.archiveToSave(in, files, false));
+        for (int i = 0; i < Relauncher.ARCHIVE_ATTEMPTS; i++) Relauncher.countArchiveAttempt(files);
+        assertFalse(Relauncher.archiveToSave(in, files, false), "tried enough until the next bake");
+        assertTrue(Relauncher.archiveToSave(in, files, true), "a new bake starts the count over");
+
+        Files.delete(files.file(prebake.util.BakeFiles.archiveAttempts("client")));
+        Files.createFile(files.cdsArchive());
+        assertFalse(Relauncher.archiveToSave(in, files, false), "there is one");
+    }
+
+    @Test
+    void autoBakeWhereAWindowCanOpen() {
+        assertTrue(Settings.displayAvailable("Linux", ":0"));
+        assertFalse(Settings.displayAvailable("Linux", null));
+        assertFalse(Settings.displayAvailable("Linux", " "));
+        assertTrue(Settings.displayAvailable("Windows 11", null));
+        assertTrue(Settings.displayAvailable("Mac OS X", null));
+        assertFalse(Settings.auto(false), "servers only with -Dprebake.auto=true");
+
+        System.setProperty(Settings.AUTO, "true");
+        try {
+            assertTrue(Settings.auto(false));
+            System.setProperty(Settings.AUTO, "false");
+            assertFalse(Settings.auto(true));
+        } finally {
+            System.clearProperty(Settings.AUTO);
+        }
+    }
+
+    @Test
+    void logTailReturnsFinishedLines() throws IOException {
+        Path log = dir.resolve("bake.log");
+        try (LogTail tail = new LogTail(log)) {
+            assertEquals(List.of(), tail.read(), "no file yet");
+            Files.writeString(log, "one\r\ntw");
+            assertEquals(List.of("one"), tail.read());
+            Files.writeString(log, "o\nthr€e", java.nio.file.StandardOpenOption.APPEND);
+            assertEquals(List.of("two"), tail.read());
+            assertEquals(List.of("thr€e"), tail.rest());
+
+            Files.writeString(log, "new\n"); // a new log in the same file
+            assertEquals(List.of("new"), tail.read());
+        }
+    }
+
+    @Test
+    void windowProtocolLines() {
+        String line = prebake.ui.WindowProtocol.line("log", "a\tb\nc", null);
+        assertEquals("log\ta b c\t", line);
+        assertArrayEquals(new String[] {"log", "a b c", ""}, prebake.ui.WindowProtocol.fields(line, 2));
+        assertArrayEquals(new String[] {"status", "", ""}, prebake.ui.WindowProtocol.fields("status", 3));
     }
 
     private LaunchInputs inputs(Path agentJar, List<String> jvmArgs, List<String> gameArgs) {

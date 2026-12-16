@@ -11,6 +11,7 @@ import java.util.Locale;
 
 import prebake.agent.BakeRecord;
 import prebake.agent.Log;
+import prebake.agent.Training;
 import prebake.baker.DefinedClassRecorder;
 import prebake.runtime.MixinPlugins;
 
@@ -97,9 +98,12 @@ public final class NeoForgeAgent {
 
                 if (Boolean.getBoolean("prebake.agent")) {
                     // Started by the agent's launch hook, which already said so, with the game arguments in the
-                    // environment.
+                    // environment. Its hidden start keeps the console logging it was given, away from the game's log
+                    // files.
+                    boolean training = Training.active();
+                    if (training) Training.install(instrumentation);
                     Hooks.setUp(Hooks.Mode.BAKED, dir, side, instrumentation);
-                    instrumentation.addTransformer(NeoForgePatcher.relaunched(instrumentation), false);
+                    instrumentation.addTransformer(NeoForgePatcher.relaunched(instrumentation, training), false);
                 } else {
                     Log.info("starting NeoForge with the bake in " + dir);
                     startBaked(dir, side);
@@ -154,7 +158,7 @@ public final class NeoForgeAgent {
      * make the next launch bake again. If NeoForge stops before it gets to bake, the bake failed.
      */
     private static void backgroundBake(Path dir, String side) {
-        Log.info("background bake started at " + Instant.now());
+        Log.info("bake started at " + Instant.now());
         String fingerprint;
 
         try {

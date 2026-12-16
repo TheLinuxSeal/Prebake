@@ -82,9 +82,12 @@ final class NeoForgePatcher implements ClassFileTransformer {
         return new NeoForgePatcher(instrumentation, false, false, LAUNCH_HANDLER, CLASS_LOADER);
     }
 
-    /** For the agent's relaunch of a baked launch: also BootstrapLauncher's main method, for the game arguments. */
-    static NeoForgePatcher relaunched(Instrumentation instrumentation) {
-        return new NeoForgePatcher(instrumentation, false, true, BOOTSTRAP_LAUNCHER, LAUNCH_HANDLER, CLASS_LOADER);
+    /**
+     * For the agent's relaunch of a baked launch: also BootstrapLauncher's main method, for the game arguments. With
+     * {@code keepLogging}, as for a bake.
+     */
+    static NeoForgePatcher relaunched(Instrumentation instrumentation, boolean keepLogging) {
+        return new NeoForgePatcher(instrumentation, keepLogging, true, BOOTSTRAP_LAUNCHER, LAUNCH_HANDLER, CLASS_LOADER);
     }
 
     @Override

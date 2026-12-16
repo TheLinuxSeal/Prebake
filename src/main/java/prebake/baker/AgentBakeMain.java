@@ -21,7 +21,7 @@ public final class AgentBakeMain {
         String fingerprint = null;
 
         try {
-            System.out.println("[prebake] background bake started at " + Instant.now());
+            System.out.println("[prebake] bake started at " + Instant.now());
             // As of the start: if mods change while baking, the next launch sees a difference and bakes again.
             fingerprint = BakeRecord.fingerprint(out);
             status = BakerMain.run(args);

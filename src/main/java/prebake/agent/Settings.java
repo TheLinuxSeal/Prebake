@@ -16,6 +16,13 @@ final class Settings {
     static final String RELAUNCH = "prebake.relaunch";
     /** Where the bake is kept. Default: {@code .prebake} in the game directory. */
     static final String DIR = "prebake.dir";
+    /**
+     * {@code true}: when the game needs a bake, bake before it starts, showing the log in a window on a client and in
+     * the console on a server; then, on a client, start the baked game hidden once, to save the class data archive.
+     * {@code false}: start as usual and bake after the game exits. Default: {@code true} on a client with a display,
+     * {@code false} on a server.
+     */
+    static final String AUTO = "prebake.auto";
     /** {@code true}: print stack traces with warnings. */
     static final String DEBUG = "prebake.debug";
 
@@ -32,6 +39,21 @@ final class Settings {
 
     static boolean childOnly() {
         return "child".equals(value(RELAUNCH, "auto"));
+    }
+
+    static boolean auto(boolean client) {
+        String value = System.getProperty(AUTO);
+        if (value != null && !value.isBlank()) return Boolean.parseBoolean(value.trim());
+        return client && displayAvailable(System.getProperty("os.name", ""), System.getenv("DISPLAY"));
+    }
+
+    /** Whether a window can open: on Linux and other X11 systems, only with an X display (Java's AWT needs one). */
+    static boolean displayAvailable(String osName, String display) {
+        if (Boolean.getBoolean("java.awt.headless")) return false;
+
+        String os = osName.toLowerCase(Locale.ROOT);
+        if (os.startsWith("windows") || os.startsWith("mac")) return true;
+        return display != null && !display.isBlank();
     }
 
     static boolean debug() {

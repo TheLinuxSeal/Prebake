@@ -13,7 +13,7 @@ import prebake.neoforge.NeoForgeAgent;
 import prebake.util.ArgFiles;
 
 /**
- * Bakes after the game exits, in a separate JVM set up like the launch (same Java, JVM arguments, class path,
+ * Bakes after the game exits (or, with {@link AutoBake}, before it starts), in a separate JVM set up like the launch (same Java, JVM arguments, class path,
  * loader options and working directory). Its output goes to the bake directory's {@code bake.log}; the next launch
  * that finds a finished bake for the same fingerprint runs it.
  *
@@ -50,15 +50,23 @@ final class BackgroundBake {
     static void scheduleAtExit(LaunchInputs in, AgentFiles files) {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
-                start(in, files);
+                Process bake = start(in, files);
+                if (bake != null) {
+                    Log.info("Baking in the background (process " + bake.pid() + ", log: " + files.file(AgentFiles.LOG)
+                            + "); the next launch after it finishes starts faster.");
+                }
             } catch (Throwable t) {
                 Log.warn("cannot start the background bake", t);
             }
         }, "prebake bake at exit"));
     }
 
-    static void start(LaunchInputs in, AgentFiles files) throws IOException {
-        if (files.runningBake().isPresent()) return;
+    /**
+     * Starts the bake, unless one is running for this bake directory already (then returns null). It goes on if this
+     * JVM exits.
+     */
+    static Process start(LaunchInputs in, AgentFiles files) throws IOException {
+        if (files.runningBake().isPresent()) return null;
 
         Files.createDirectories(files.dir);
         // From here on the old bake (if any) is not used: it belongs to another fingerprint anyway.
@@ -76,8 +84,7 @@ final class BackgroundBake {
 
         Process bake = builder.start();
         files.lock(bake.toHandle());
-        Log.info("Baking in the background (process " + bake.pid() + ", log: " + files.file(AgentFiles.LOG)
-                + "); the next launch after it finishes starts faster.");
+        return bake;
     }
 
     private static List<String> fabricCommand(LaunchInputs in, AgentFiles files) throws IOException {

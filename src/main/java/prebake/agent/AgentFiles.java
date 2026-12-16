@@ -24,6 +24,15 @@ final class AgentFiles {
     static final String BAKE_ARGS = "bake.args";
     /** NeoForge: JVM arguments of the baked game's JVM, after {@code <side>-}. */
     static final String RELAUNCH_ARGS = "relaunch.args";
+    /** NeoForge: JVM arguments of the baked game's hidden start ({@link Training}), after {@code <side>-}. */
+    static final String TRAINING_ARGS = "training.args";
+    /**
+     * Fabric: the Java version on which the hidden start saved the class data archive, after {@code <side>-}; such an
+     * archive is used only with {@code -XX:+AllowArchivingWithJavaAgent}.
+     */
+    static final String ARCHIVE_AGENT = "archive-agent.txt";
+    /** The log of the baked game's hidden start, after {@code <side>-}. */
+    static final String TRAINING_LOG = "training.log";
     /** NeoForge: the background bake's logging configuration, which keeps NeoForge's log files as the game left them. */
     static final String LOG_CONFIG = "bake-log4j2.xml";
     static final String LOG = "bake.log";

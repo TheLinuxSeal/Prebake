@@ -18,11 +18,15 @@ import prebake.neoforge.NeoForgeAgent;
  *       again when the game exits, for changes the fingerprint does not see (mod configuration files).</li>
  *   <li>{@code -javaagent:prebake.jar=bake}: the bake JVM, which records classes defined while baking
  *       ({@link DefinedClassRecorder}).</li>
+ *   <li>{@code -javaagent:prebake.jar=training}: the baked game's hidden start, which saves the class data archive
+ *       ({@link Training}).</li>
  * </ul>
  * On NeoForge, {@link NeoForgeAgent} handles the bake JVM's modes.
  */
 public final class Agent {
     static final String BAKE_ARGUMENT = "bake";
+    /** Fabric: the baked game's hidden start ({@link Training}); NeoForge's has {@code -Dprebake.training=true}. */
+    static final String TRAINING = "training";
     static final String FORCE_REBAKE = "--force-rebake";
 
     private Agent() {
@@ -34,6 +38,12 @@ public final class Agent {
 
         if (!neoForge && BAKE_ARGUMENT.equals(arguments)) {
             DefinedClassRecorder.install(instrumentation);
+            return;
+        }
+
+        if (!neoForge && TRAINING.equals(arguments)) {
+            Log.init();
+            if (Training.active()) Training.install(instrumentation);
             return;
         }
 

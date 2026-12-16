@@ -22,6 +22,12 @@ public final class Log {
         OUT.flush();
     }
 
+    /** A line as is, such as a line of a log that the agent follows. */
+    static void line(String line) {
+        OUT.println(line);
+        OUT.flush();
+    }
+
     public static void warn(String message, Throwable error) {
         OUT.println("[prebake] warning: " + message + (error != null ? " (" + error + ")" : ""));
         if (error != null && Settings.debug()) error.printStackTrace(OUT);

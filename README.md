@@ -7,7 +7,8 @@ can keep the classes it loaded in a class data archive between launches. A Creat
 in 11.6 s instead of 17 s ([measurements](#measurements)).
 
 The simplest way to use it is the [Java agent](#automatic-mode-java-agent): one JVM argument on a Fabric instance or
-server, and Prebake bakes in the background and starts the baked game from then on. `prebake bake` does the same
+server. A client then gets ready in a small window the first time and after mods change; a server bakes in the
+background (or, with `-Dprebake.auto=true`, before it starts). Both start the baked game from then on. `prebake bake` does the same
 by hand and writes run scripts. `prebake native` (experimental) compiles a baked server into a GraalVM native
 executable. The agent also works on [NeoForge](#neoforge-experimental) servers and clients (1.21.1, experimental).
 
@@ -29,18 +30,39 @@ argument to a Fabric instance or server:
 In Prism Launcher: Edit instance → Settings → Java → JVM arguments. In the Minecraft Launcher: Installations →
 Edit → More options → JVM arguments. For a server: `java -javaagent:prebake.jar -jar fabric-server-launch.jar nogui`.
 
-1. **First launch:** Fabric starts as usual. When the game exits, Prebake bakes in the background, in a JVM set up
-   like the launch (13 s for the Create server, 20 s for the 26.4 client here; log in `.prebake/bake.log` in the
-   game directory).
-2. **Next launch:** the agent starts the baked game instead, before Fabric does anything. The JVM saves a class
-   data archive (`-XX:+AutoCreateSharedArchive`, Java 19+) when this game exits, which adds about 10 s to that
-   shutdown.
-3. **Every launch after that:** the baked game with the archive.
+**A client** gets the game ready before it starts, the first time and whenever mods change. A small window shows
+each step and its log:
+
+1. **Bake mods and Mixins**, in a JVM set up like the launch (9 s for the 26.4 client here, 16 s for the Connector
+   pack below; log in `.prebake/bake.log` in the game directory).
+2. **Start the game hidden once**: the baked game starts with its window hidden and its sound off, and closes by
+   itself once it has loaded: when its loading screen is gone or the title screen shows, and no new class has loaded
+   for 3 s. The JVM saves a class data archive (`-XX:+AutoCreateSharedArchive`, Java 19+) when it exits (24 s in all
+   for the 26.4 client here, about a minute for the Connector pack). Log in `.prebake/client-training.log`.
+3. **Start the game**, baked, with the archive. Every later launch starts this way at once, without the window.
+
+"Show the hidden game" shows step 2's window, which still closes once the game has loaded. "Play now", or closing
+the window, starts the game at once: as usual during the bake, which goes on in the background for the next launch,
+and baked but without the archive during step 2, in which case the game saves the archive when it exits. The window
+needs a display and a Java with AWT (some Linux distributions package Java without it); without either, the steps
+run the same and their logs go to the launcher's log.
+
+If the hidden game fails (an error, a crash), its archive is not kept, and the game starts as usual, where any error
+shows. A hidden game that has not opened its window and has loaded no class for 2 minutes is likely waiting on an
+error message: it is stopped, with the message. The JVM only saves an archive on top of the JDK's own base archive,
+and some JDKs have none for some options (GraalVM Community 25 has none for ZGC or `-XX:+UseCompactObjectHeaders`):
+then there is no hidden start and no archive, and the log says why.
+
+**A server**, or a client with `-Dprebake.auto=false`: the first launch starts as usual, and Prebake bakes in the
+background when the game exits (13 s for the Create server). The next launch starts the baked game, and the JVM saves
+the archive when it exits, which adds about 10 s to that shutdown; every launch after that uses it. With
+`-Dprebake.auto=true`, a server bakes before it starts instead, with the bake's log in its console, then starts
+baked; the archive is saved at its exit as before.
 
 Before each launch the agent compares a fingerprint of the launch with the one stored with the bake: prebake.jar,
 the Java runtime, the class path, the mods folder and Fabric's options, with each file's size and modification
-time. On any difference the game starts with Fabric as usual and Prebake bakes again after it exits; the log says
-why (`Since the last bake, mod sodium-fabric-0.9.4.jar changed`). A bake that fails is not retried until
+time. On any difference Prebake bakes again, before the game starts on a client, after it exits on a server; the
+log says why (`Since the last bake, mod sodium-fabric-0.9.4.jar changed`). A bake that fails is not retried until
 something changes.
 
 How it takes over: the agent patches Knot's main class (every Fabric launch goes through `KnotClient` or
@@ -52,7 +74,8 @@ reaches the game as usual, and the game stops if a launcher kills the first JVM.
 game in an environment variable, which only the same user can read, rather than on its command line: they can
 hold the player's access token, which Prism Launcher deliberately keeps off the command line too.
 
-Options, as JVM arguments next to `-javaagent`: `-Dprebake.enabled=false` (do nothing), `-Dprebake.cache=off` (no
+Options, as JVM arguments next to `-javaagent`: `-Dprebake.enabled=false` (do nothing), `-Dprebake.auto=true|false`
+(bake before the game starts; default: on for a client with a display, off for a server), `-Dprebake.cache=off` (no
 class data archive), `-Dprebake.relaunch=child` (always a child process), `-Dprebake.dir=DIR` (instead of
 `<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings).
 
@@ -93,9 +116,10 @@ Java:
 -javaagent:prebake.jar
 ```
 
-Launches go as on Fabric: the first starts NeoForge as usual and bakes in the background after the game exits
-(25 s for the pack below; log in `.prebake/bake.log`, and the game's own `logs/latest.log` is left alone; a client's
-bake opens no window). Later ones start the baked game. The fingerprint covers what NeoForge loads: its libraries
+Launches go as on Fabric: a client gets ready in Prebake's window first, and a server starts NeoForge as usual and
+bakes in the background after it exits (25 s for the pack below; log in `.prebake/bake.log`, and the game's own
+`logs/latest.log` is left alone; a client's bake opens no game window). The class data archive needs Java 25 on
+NeoForge (see below), so on Java 21 a client skips the hidden start. Later ones start the baked game. The fingerprint covers what NeoForge loads: its libraries
 and module path, the Minecraft and NeoForge jars in `libraries/`, the mods folder, its `--fml.*` arguments and
 `config/fml.toml`. `--force-rebake` and the options above work the same.
 
@@ -424,6 +448,19 @@ It also works on Java 21 and checks itself: the JVM makes a new archive when the
 class path has changed, though, it only stops using the archive, so the baked launcher deletes it then (a new bake
 deletes it too).
 
+A client's first launch with the window (the default), on GraalVM Community's JDK 25 with G1, from the launch to
+the player's game starting:
+
+| | 26.4 client (eight test mods) | Connector pack (NeoForge 1.21.1) |
+|---|---|---|
+| Bake | 9.0–9.9 s | 15.7–16.8 s |
+| Hidden start, archive saved | 24–25 s (138 MB) | 1:02–1:10 (293 MB) |
+| In all, to the player's game | about 45 s | about 1:30 |
+
+The Connector pack's game then reached its title screen in 31.0–32.2 s ("Game took", ModernFix) with the hidden
+start's archive. Earlier, on Debian's OpenJDK 25 with an archive saved at the end of a session, it took
+29.9–30.1 s; the two JDKs differ, so this is no measure of the archive's coverage.
+
 ## How it works
 
 `prebake bake` (and the agent's background bake) starts a second JVM set up like a Fabric server launch (same libraries, game jar and working
@@ -560,6 +597,19 @@ run never reached is compiled for size rather than speed.
   plugins' setup hooks are repeated, but mods that add mixin configs or ask Mixin to transform classes after
   startup (rare) will misbehave.
 - **`preLaunch` entrypoints run during the bake** (as they would on a real launch), so they can have side effects.
+- **A client's archive covers the start up to the title screen.** The hidden start saves it, so classes first used
+  later (joining a world) are not in it, and load as without the archive. With `-Dprebake.auto=false` the archive
+  comes from the player's first baked session instead, world and all, at the cost of a 10 s longer exit then.
+- **The hidden start knows when the game has loaded by Minecraft's `setScreen` and `setOverlay`** (on `Minecraft`,
+  in Mojang's or Fabric's intermediary names, or on `Gui` from 26.4) and by when classes stop loading: it closes the
+  game 3 s after the last new class once the loading screen is gone or the title screen shows, 10 s after it once
+  another screen shows, and 30 s after it if neither happens. It hides the window through GLFW (up to 26.0) or SDL
+  (from 26.1), by the calls Minecraft makes; a mod that opens the window its own way would show it.
+- **The window and the hidden start have been tried on two clients**: the Fabric 26.4 test client (SDL, OpenGL) and
+  the NeoForge Connector pack above (GLFW), on a headless X display without a window manager, with Java 25
+  (GraalVM Community's JDK; Debian's Java 25 package has no AWT, so the steps went to the console there). A hidden
+  window under Wayland, with a window manager, or with 26.x's Vulkan renderer has not been tried. If a hidden game
+  stops drawing, it is closed 30 s after its last new class, and the JVM exits a minute later if it does not close.
 - **Only the mods above have been tried.**
 - **The JDK AOT cache needs `-XX:-AOTClassLinking`** on the OpenJDK 25.0.5 build used here: with class linking
   on, the JVM crashed while writing the cache. The run script adds the flag; `PREBAKE_AOT_LINKING=1` removes it.
