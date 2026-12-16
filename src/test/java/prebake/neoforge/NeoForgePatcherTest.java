@@ -17,16 +17,24 @@ import java.net.URLClassLoader;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.TreeMap;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import prebake.runtime.MixinPlugins;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.tree.ClassNode;
+import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
+import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 
 /**
  * Patches stand-ins for ModLauncher's {@code TransformingClassLoader} and FML's {@code CommonLaunchHandler} with
@@ -129,6 +137,67 @@ class NeoForgePatcherTest {
     }
 
     /**
+     * Mixin sets up its config plugins at the first class ModLauncher's class loader offers it, which with Sinytra
+     * Connector comes before Minecraft's main class (Fabric mods' preLaunch entrypoints): so does a baked launch.
+     */
+    @Test
+    void firstGameClassSetsUpMixinPluginsOnce() throws Exception {
+        writeBake(dir, "client", "a.Changed", new byte[] {1, 2, 3}, "");
+        MixinPlugins.write(dir, List.of(new MixinPlugins.Config("first.mixins.json", FirstClassPlugin.class.getName(), "first.mixin.", List.of())));
+        FirstClassPlugin.CALLS.clear();
+        Hooks.setUp(Hooks.Mode.BAKED, dir, "client", null);
+        Object loader = define(LOADER, NeoForgePatches.patchClassLoader(transformingClassLoader("java/lang/ClassLoader"))).getDeclaredConstructor().newInstance();
+        Method transform = loader.getClass().getDeclaredMethod("maybeTransformClassBytes", byte[].class, String.class, String.class);
+        transform.setAccessible(true);
+
+        assertTrue(FirstClassPlugin.CALLS.isEmpty());
+        assertArrayEquals(new byte[] {1, 2, 3}, (byte[]) transform.invoke(loader, new byte[] {9}, "a.Changed", null));
+        assertEquals(List.of("onLoad first.mixin."), FirstClassPlugin.CALLS.subList(0, 1));
+        int calls = FirstClassPlugin.CALLS.size();
+        assertArrayEquals(new byte[] {9}, (byte[]) transform.invoke(loader, new byte[] {9}, "a.Unchanged", null));
+        Hooks.beforeTarget(new Object[] {"a.Main", new String[0], ModuleLayer.boot()});
+        assertEquals(calls, FirstClassPlugin.CALLS.size());
+    }
+
+    /** Records the setup calls of a Mixin config plugin. */
+    public static final class FirstClassPlugin implements IMixinConfigPlugin {
+        static final List<String> CALLS = new CopyOnWriteArrayList<>();
+
+        @Override
+        public void onLoad(String mixinPackage) {
+            CALLS.add("onLoad " + mixinPackage);
+        }
+
+        @Override
+        public String getRefMapperConfig() {
+            return null;
+        }
+
+        @Override
+        public boolean shouldApplyMixin(String targetClassName, String mixinClassName) {
+            return true;
+        }
+
+        @Override
+        public void acceptTargets(Set<String> myTargets, Set<String> otherTargets) {
+            CALLS.add("acceptTargets");
+        }
+
+        @Override
+        public List<String> getMixins() {
+            return null;
+        }
+
+        @Override
+        public void preApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        }
+
+        @Override
+        public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        }
+    }
+
+    /**
      * The transformer the agent installs in premain loads without ASM: ForgeWrapper (Prism Launcher) makes NeoForge's
      * ASM a module only later, which fails if ASM came from the class path first.
      */
@@ -189,10 +258,14 @@ class NeoForgePatcherTest {
      * {@code protected byte[] maybeTransformClassBytes(byte[] b, String n, String c) { return (c != null ? c : "classloading").getBytes(); }}
      */
     private static byte[] transformingClassLoader() {
+        return transformingClassLoader("java/lang/Object");
+    }
+
+    private static byte[] transformingClassLoader(String superName) {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LOADER, null, "java/lang/Object", null);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, LOADER, null, superName, null);
         writer.visitField(Opcodes.ACC_STATIC, "marker", "I", null, null).visitEnd();
-        constructor(writer);
+        constructor(writer, superName);
 
         MethodVisitor clinit = writer.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
         clinit.visitCode();
@@ -301,10 +374,14 @@ class NeoForgePatcherTest {
     }
 
     private static void constructor(ClassWriter writer) {
+        constructor(writer, "java/lang/Object");
+    }
+
+    private static void constructor(ClassWriter writer, String superName) {
         MethodVisitor init = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
         init.visitVarInsn(Opcodes.ALOAD, 0);
-        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, superName, "<init>", "()V", false);
         init.visitInsn(Opcodes.RETURN);
         init.visitMaxs(0, 0);
         init.visitEnd();

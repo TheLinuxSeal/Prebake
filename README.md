@@ -74,7 +74,12 @@ effect while a bake is still running.
   trying until the next bake. It does not try with a directory of classes on the class or module path either: the
   JVM saves no archive then.
 - **Mod configuration files are not part of the fingerprint.** After changing a setting that turns a mod's mixins
-  on or off (Sodium's or Lithium's mixin options, for example), launch once with `--force-rebake`.
+  on or off (Sodium's or Lithium's mixin options, for example), launch once with `--force-rebake`. A launcher that
+  adds the agent itself without its options (Prism Launcher's agent list) can delete `.prebake/fingerprint.txt`
+  instead: the next launch starts as usual and bakes again.
+- **Mixin config plugins are not asked `shouldApplyMixin` in a baked launch.** Mixin asks while it prepares its
+  configs, and the answers are baked in, but a plugin may also keep state there: Debugify registers its fixes, so in a
+  baked launch its fixes all apply while its log and settings screen list none.
 - **Tested on Linux only**, with the servers and the 26.4 client below, launched the way the Minecraft Launcher
   launches them. Prism Launcher, the Minecraft Launcher itself, Windows and macOS are untried.
 
@@ -142,6 +147,13 @@ renderer, so rendering makes every start slower than on a real machine, and only
 
 The client bake covers 60,986 classes (9,023 changed, 39 generated, 3,347 refused); its archive is 293 MB, and
 saving it made that one exit 11 s longer. Errors and warnings in the client log match a normal start.
+
+**With Sinytra Connector and Fabric mods**: the same client with 8 Fabric-only mods that Connector loads (Mod Menu,
+Placeholder API, Trinkets, Bobby, Debugify, Better Nether, BCLib, WorldWeaver), started as Prism Launcher starts it
+(through ForgeWrapper), Java 25: 45.5 s as usual, 29.9–30.1 s baked with the archive (2 runs). The bake covers 64,263
+classes. Connector runs the Fabric mods' `preLaunch` entrypoints before Minecraft's main class, and they may use Mixin
+(Debugify's starts MixinExtras), so a baked launch sets up what Mixin would at the first game class rather than at
+Minecraft's main class. Errors in the log match a normal start; Debugify's list of fixes does not (see below).
 
 ## Quick start (by hand)
 

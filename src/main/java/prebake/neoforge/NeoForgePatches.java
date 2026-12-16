@@ -171,7 +171,8 @@ final class NeoForgePatches {
 
     /**
      * Adds a static field set from {@code Hooks.classBytes()} when the class initializes, and makes
-     * {@code maybeTransformClassBytes} return {@code field.apply(name, bytes)} when the field is not null.
+     * {@code maybeTransformClassBytes} return {@code field.apply(this, new Object[] {name, bytes})} when the field is
+     * not null.
      */
     static byte[] patchClassLoader(byte[] classFile) {
         ClassReader reader = new ClassReader(classFile);
@@ -217,8 +218,17 @@ final class NeoForgePatches {
                         visitFieldInsn(Opcodes.GETSTATIC, owner, HOOK_FIELD, "L" + FUNCTION + ";");
                         visitJumpInsn(Opcodes.IFNULL, original);
                         visitFieldInsn(Opcodes.GETSTATIC, owner, HOOK_FIELD, "L" + FUNCTION + ";");
+                        visitVarInsn(Opcodes.ALOAD, 0); // this class loader
+                        pushInt(this, 2);
+                        visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+                        visitInsn(Opcodes.DUP);
+                        pushInt(this, 0);
                         visitVarInsn(Opcodes.ALOAD, 2); // name
+                        visitInsn(Opcodes.AASTORE);
+                        visitInsn(Opcodes.DUP);
+                        pushInt(this, 1);
                         visitVarInsn(Opcodes.ALOAD, 1); // bytes
+                        visitInsn(Opcodes.AASTORE);
                         visitMethodInsn(Opcodes.INVOKEINTERFACE, FUNCTION, "apply",
                                 "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;", true);
                         visitTypeInsn(Opcodes.CHECKCAST, "[B");

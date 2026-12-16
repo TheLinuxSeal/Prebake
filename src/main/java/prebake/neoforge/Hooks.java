@@ -4,6 +4,7 @@ import java.lang.instrument.Instrumentation;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 
 import org.objectweb.asm.Type;
@@ -27,6 +28,7 @@ public final class Hooks {
     private static volatile Instrumentation instrumentation;
     private static volatile BakedClasses bakedClasses;
     private static volatile boolean targetStarted;
+    private static final AtomicBoolean mixinStarted = new AtomicBoolean();
     /** The fingerprint a background bake records its result for, or null. */
     private static volatile String recordFor;
 
@@ -34,6 +36,7 @@ public final class Hooks {
     }
 
     static void setUp(Mode mode, Path bakeDir, String side, Instrumentation instrumentation) {
+        mixinStarted.set(false);
         Hooks.mode = mode;
         Hooks.bakeDir = bakeDir;
         Hooks.side = side;
@@ -62,15 +65,20 @@ public final class Hooks {
     }
 
     /**
-     * For {@code TransformingClassLoader}'s static initializer: the baked classes, or null to let ModLauncher
-     * transform as usual (not a baked launch, or the bake cannot be read).
+     * For {@code TransformingClassLoader}'s static initializer: the baked classes, as a function of the class loader and
+     * {@code {class name, class bytes}}, or null to let ModLauncher transform as usual (not a baked launch, or the bake
+     * cannot be read). The first class also starts what Mixin would ({@link #startMixin}).
      */
-    public static BiFunction<String, byte[], byte[]> classBytes() {
+    public static BiFunction<Object, Object[], byte[]> classBytes() {
         if (mode != Mode.BAKED) return null;
 
         try {
-            bakedClasses = BakedClasses.open(bakeDir, side);
-            return bakedClasses;
+            BakedClasses baked = BakedClasses.open(bakeDir, side);
+            bakedClasses = baked;
+            return (loader, call) -> {
+                if (loader instanceof ClassLoader gameLoader) startMixin(gameLoader);
+                return baked.apply((String) call[0], (byte[]) call[1]);
+            };
         } catch (Throwable t) {
             Log.warn("cannot read the bake in " + bakeDir + "; NeoForge transforms classes as usual", t);
             return null;
@@ -101,16 +109,24 @@ public final class Hooks {
             Runtime.getRuntime().halt(status); // not exit: no shutdown hooks of a game that never started
         }
 
-        if (mode == Mode.BAKED && bakedClasses != null) {
-            setUpMixinPlugins(layer.findLoader("minecraft"));
+        if (mode == Mode.BAKED && bakedClasses != null && !mixinStarted.get()) {
+            startMixin(layer.findLoader("minecraft")); // no game class came before Minecraft's main class
         }
     }
 
     /**
-     * Mixin sets up its config plugins at the first class it transforms, which in a launch is Minecraft's main class,
-     * and some mods initialize there (C2ME, Lithium and ModernFix load their configs). A baked launch never runs
-     * Mixin, so this repeats the setup calls, at the same point.
+     * Mixin creates its transformer and sets up its config plugins at the first class ModLauncher's class loader
+     * offers it, and some mods initialize there (C2ME, Lithium and ModernFix load their configs). A baked launch never
+     * runs Mixin, so this repeats that, at the same point: usually Minecraft's main class, but Sinytra Connector loads
+     * classes earlier, for the {@code preLaunch} entrypoints of Fabric mods, which may use Mixin (MixinExtras' bootstrap
+     * registers with Mixin's transformer). Other threads do not wait for it, as they do not before Minecraft's main
+     * class either.
      */
+    private static void startMixin(ClassLoader gameLoader) {
+        if (mixinStarted.get() || !mixinStarted.compareAndSet(false, true)) return;
+        setUpMixinPlugins(gameLoader);
+    }
+
     private static void setUpMixinPlugins(ClassLoader gameLoader) {
         try {
             createMixinTransformer(gameLoader);

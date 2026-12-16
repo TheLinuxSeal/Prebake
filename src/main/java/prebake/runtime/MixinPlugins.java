@@ -26,9 +26,11 @@ import prebake.util.BakeFiles;
  *   <li>for every config: {@code acceptTargets(its targets, every other config's targets)};</li>
  *   <li>for every config: {@code getMixins()}.</li>
  * </ol>
- * The per-class hooks ({@code shouldApplyMixin}, {@code preApply}, {@code postApply}) are part of applying mixins,
- * which happened at bake time, and are not repeated; the bake report lists plugins whose {@code preApply} or
- * {@code postApply} do something.
+ * Not repeated: {@code preApply} and {@code postApply}, which are part of applying mixins, at bake time (the bake report
+ * lists plugins whose {@code preApply} or {@code postApply} do something), and {@code shouldApplyMixin}. Mixin asks
+ * that while it prepares each config (for every declared target of every mixin, with names it remaps), and the
+ * answers are in the bake, but a plugin can keep state there too: Debugify registers its fixes, which its log and
+ * settings screen then list.
  */
 public final class MixinPlugins {
     public static final String FILE_NAME = BakeFiles.MIXIN_PLUGINS;
