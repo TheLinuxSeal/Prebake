@@ -11,7 +11,8 @@
 # Modes: knot, baked, baked-aot (a JDK AOT cache, recorded once by a training run of the same workload), and
 # native when prebake native has built one. BENCH_MODES picks a subset, e.g. BENCH_MODES="baked native".
 # native-<name> runs <server-dir>/prebake/run-native-<name>.sh, to compare native builds (copies of run-native.sh
-# that start other executables).
+# that start other executables). baked@<option>[@<option>...] is the baked mode with extra JVM options, to compare
+# JVM settings: BENCH_MODES="baked baked@-XX:+UseCompactObjectHeaders".
 # Runs are interleaved across modes. JAVA_OPTS (default "-Xms4G -Xmx4G") applies to every mode; the native
 # executable understands -Xms/-Xmx too.
 #
@@ -45,14 +46,16 @@ server_pid=
 log=
 
 start_server() { # mode log
-  local mode=$1 fifo
+  local mode=$1 fifo extra=
   log=$2
+  case $mode in baked@*) extra=${mode#baked@}; extra=${extra//@/ } ;; esac
   fifo=$(mktemp -u "$out/stdin.XXXXXX")
   mkfifo "$fifo"
 
   case $mode in
     knot) (cd "$server" && exec java $JAVA_OPTS -jar fabric-server-launch.jar nogui) <"$fifo" >"$log" 2>&1 & ;;
     baked) PREBAKE_AOT=off "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
+    baked@*) PREBAKE_AOT=off JAVA_OPTS="$JAVA_OPTS $extra" "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     baked-aot) PREBAKE_AOT=use "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     baked-aot-record) PREBAKE_AOT=record "$server/prebake/run-server.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
     native) "$server/prebake/run-native.sh" nogui <"$fifo" >"$log" 2>&1 & ;;
