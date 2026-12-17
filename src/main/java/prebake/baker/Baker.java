@@ -1,15 +1,20 @@
 package prebake.baker;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Deque;
+import java.util.Set;
 import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
 import org.spongepowered.asm.mixin.transformer.throwables.IllegalClassLoadError;
+
+import net.fabricmc.loader.impl.util.LoaderUtil;
 
 import prebake.baker.KnotSession.EnvironmentStrippedException;
 
@@ -25,13 +30,16 @@ final class Baker {
     private final Predicate<String> availableOutsideUniverse;
     /** Bytes of classes that were defined in this JVM during the bake without coming from a jar, or null. */
     private final Function<String, byte[]> definedDuringBake;
+    /** Jars whose classes load unbaked, with the mixins left for the launch ({@code LiveMixins}); normalized. */
+    private final Set<Path> liveJars;
 
     Baker(KnotSession session, ClassUniverse universe, Predicate<String> availableOutsideUniverse,
-            Function<String, byte[]> definedDuringBake) {
+            Function<String, byte[]> definedDuringBake, Set<Path> liveJars) {
         this.session = session;
         this.universe = universe;
         this.availableOutsideUniverse = availableOutsideUniverse;
         this.definedDuringBake = definedDuringBake;
+        this.liveJars = liveJars;
     }
 
     BakeResult bake() {
@@ -60,6 +68,11 @@ final class Baker {
     private void bakeClass(String name, BakeResult result) {
         if (!KnotSession.isTransformable(name)) {
             result.skippedUntransformable++;
+            return;
+        }
+
+        if (!liveJars.isEmpty() && isLive(universe.classes().get(name))) {
+            result.leftForLaunch++;
             return;
         }
 
@@ -165,6 +178,11 @@ final class Baker {
                 }
             }
         }
+    }
+
+    private boolean isLive(Path source) {
+        if (source == null || !Files.exists(source)) return false;
+        return liveJars.contains(LoaderUtil.normalizeExistingPath(source));
     }
 
     /** True if the class file can be found by the given loader (which also searches the JDK). */

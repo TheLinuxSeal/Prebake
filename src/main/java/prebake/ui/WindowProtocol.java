@@ -20,6 +20,12 @@ public final class WindowProtocol {
     /** {@code failed <text> <seconds>}: something failed; the window says so, and answers {@link #CONTINUE}. */
     public static final String FAILED = "failed";
 
+    /**
+     * {@code mixins <list> <editable>}: the mixins the bake leaves for the launch (Fabric), shown in a box under the
+     * buttons, which the player may change before Start if {@code editable} is 1 (0: {@code -Dprebake.ignoreMixins}
+     * sets them). The window answers {@code mixins <list>}, what the box holds, just before {@link #START}.
+     */
+    public static final String MIXINS = "mixins";
     /** The window's answer: begin the steps (the Start button). */
     public static final String START = "start";
     /** The window's answer: show the hidden game. */

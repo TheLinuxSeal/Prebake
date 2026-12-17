@@ -18,6 +18,7 @@ import net.fabricmc.loader.impl.util.LoaderUtil;
 
 import prebake.runtime.BakeManifest;
 import prebake.runtime.MixinPlugins;
+import prebake.runtime.LiveMixins;
 import prebake.runtime.ModSet;
 import prebake.util.BakeFiles;
 
@@ -87,14 +88,31 @@ public final class BakerMain {
 
         long start = System.nanoTime();
 
+        LiveMixins.Names liveMixins = LiveMixins.Names.parse(System.getProperty(LiveMixins.PROPERTY));
+        if (!liveMixins.isEmpty()) {
+            LiveMixins.startBake(liveMixins);
+            System.out.println("[prebake] leaving for the launch (-D" + LiveMixins.PROPERTY + "): " + liveMixins.format());
+        }
+
         System.out.println("[prebake] initializing Fabric Loader (mods' preLaunch entrypoints run now)");
         KnotSession session = KnotSession.start(side, gameArgs);
+        Set<Path> liveJars = liveMixins.isEmpty() ? Set.of() : LiveMixins.liveJars();
+
+        if (!liveMixins.isEmpty()) {
+            for (String unmatched : LiveMixins.unmatched()) {
+                System.out.println("[prebake] warning: no mod has " + unmatched + " (-D" + LiveMixins.PROPERTY + ")");
+            }
+
+            System.out.println("[prebake] not baking the classes of " + liveJars.size() + " jars with mixins left for the launch: "
+                    + liveJars.stream().map(jar -> jar.getFileName().toString()).toList());
+        }
 
         int javaFeature = Runtime.version().feature();
         ClassUniverse universe = ClassUniverse.scan(session.codeSources(), javaFeature);
         System.out.printf("[prebake] %,d classes in %d code sources%n", universe.classes().size(), session.codeSources().size());
 
-        Baker baker = new Baker(session, universe, Baker.resourceExists(ClassLoader.getSystemClassLoader()), DefinedClassRecorder::get);
+        Baker baker = new Baker(session, universe, Baker.resourceExists(ClassLoader.getSystemClassLoader()), DefinedClassRecorder::get,
+                liveJars);
         BakeResult result = baker.bake();
 
         List<Path> loaderClassPath = loaderClassPath(toolJar, session.codeSources());
@@ -102,6 +120,7 @@ public final class BakerMain {
         shadowed.retainAll(universe.classes().keySet());
         Set<String> signedSplitPackages = UnsignedCopies.splitPackages(loaderClassPath, universe.classes().keySet());
         List<MixinPlugins.Config> mixinConfigs = session.mixinConfigs();
+        List<String> liveConfigs = liveConfigs(liveMixins, mixinConfigs);
         SortedSet<String> pluginApplyHooks = PluginHooks.withApplyWork(mixinConfigs, name -> {
             try {
                 return session.rawBytes(name);
@@ -127,6 +146,8 @@ public final class BakerMain {
                 signedSplitPackages,
                 mixinConfigs,
                 pluginApplyHooks,
+                liveMixins,
+                liveConfigs,
                 List.copyOf(launchJvmArgs),
                 List.copyOf(defaultJavaOpts),
                 List.of(gameArgs),
@@ -162,6 +183,19 @@ public final class BakerMain {
 
         System.out.printf("[prebake] done. Start the baked %s with %s%n", manifest.side(), out.resolve(BakeFiles.runScript(manifest.side())));
         return 0;
+    }
+
+    /**
+     * The configs Mixin gets at launch, in its order: those with live pairs, which the bake dropped, and the listed
+     * ones (which may have none, if all their targets were already in live jars).
+     */
+    static List<String> liveConfigs(LiveMixins.Names liveMixins, List<MixinPlugins.Config> mixinConfigs) {
+        if (liveMixins.isEmpty()) return List.of();
+
+        Set<String> live = LiveMixins.configsWithLivePairs();
+        return mixinConfigs.stream().map(MixinPlugins.Config::name)
+                .filter(name -> live.contains(name) || liveMixins.configs().contains(name))
+                .toList();
     }
 
     /**

@@ -57,6 +57,8 @@ public final class BakedLauncher extends FabricLauncherBase {
     /** Original jar to the copy that stands in for it on the class path (normalized paths). */
     private final Map<Path, Path> substitutes = new HashMap<>();
     private GameProvider provider;
+    /** Mixins the bake left for the launch, or null ({@link LiveMixins}). */
+    private LiveMixins.Launch live;
 
     public BakedLauncher(EnvType envType) {
         this.envType = envType;
@@ -85,12 +87,14 @@ public final class BakedLauncher extends FabricLauncherBase {
         Path bakeDir = bakeDir();
         BakeManifest manifest = readManifest(bakeDir);
         readSubstitutes(bakeDir);
+        live = readLiveMixins(bakeDir);
 
         provider = createGameProvider(args);
         Log.finishBuiltinConfig();
-        Log.info(LogCategory.GAME_PROVIDER, "Loading %s %s with Fabric Loader %s (Prebake baked mode%s: no Knot, no runtime Mixin)",
+        Log.info(LogCategory.GAME_PROVIDER, "Loading %s %s with Fabric Loader %s (Prebake baked mode%s: no Knot, %s)",
                 provider.getGameName(), provider.getRawGameVersion(), FabricLoaderImpl.VERSION,
-                RuntimeClassPath.inNativeImage() ? ", native image" : "");
+                RuntimeClassPath.inNativeImage() ? ", native image" : "",
+                live == null ? "no runtime Mixin" : "Mixin only for -D" + LiveMixins.PROPERTY);
 
         Thread.currentThread().setContextClassLoader(classLoader);
 
@@ -114,6 +118,8 @@ public final class BakedLauncher extends FabricLauncherBase {
         System.setProperty("mixin.bootstrapService", MixinServiceKnotBootstrap.class.getName());
         System.setProperty("mixin.service", MixinServiceKnot.class.getName());
         MixinBootstrap.init();
+        // Mixins the bake left for the launch: Mixin gets the configs they are in, as on Knot.
+        if (live != null) LiveMixins.registerConfigs(live, envType);
         finishMixinBootstrapping();
 
         provider.unlockClassPath(this);
@@ -121,6 +127,9 @@ public final class BakedLauncher extends FabricLauncherBase {
         // On Knot, the first class transformation (at the latest, a preLaunch entrypoint class) makes Mixin create
         // the config plugins and call their setup hooks. Some mods initialize there.
         setUpMixinPlugins(bakeDir);
+        // From here on, classes go through Mixin for the mixins left for the launch, which sets up those configs'
+        // plugins itself.
+        if (live != null) LiveMixins.activate(live, envType, isDevelopment(), classLoader, substitutes);
 
         try {
             loader.invokeEntrypoints("preLaunch", PreLaunchEntrypoint.class, PreLaunchEntrypoint::onPreLaunch);
@@ -137,6 +146,8 @@ public final class BakedLauncher extends FabricLauncherBase {
         } catch (IOException e) {
             throw new FormattedException("Prebake: cannot read bake output", e);
         }
+
+        if (live != null) configs = configs.stream().filter(config -> !live.configs().contains(config.name())).toList();
 
         for (MixinPlugins.Failure failure : MixinPlugins.setUp(configs, classLoader)) {
             Log.error(LogCategory.MIXIN, "Mixin config plugin %s of %s failed in %s; the mod may not work",
@@ -186,6 +197,34 @@ public final class BakedLauncher extends FabricLauncherBase {
         }
 
         return manifest;
+    }
+
+    private static LiveMixins.Launch readLiveMixins(Path bakeDir) {
+        LiveMixins.Launch launch;
+
+        try {
+            launch = LiveMixins.Launch.read(bakeDir);
+        } catch (IOException e) {
+            throw new FormattedException("Prebake: cannot read bake output", e);
+        }
+
+        if (launch == null) return null;
+
+        if (RuntimeClassPath.inNativeImage()) {
+            throw new FormattedException("Prebake: mixins left for the launch",
+                    "The bake left mixins for the launch (-D%s), which a native executable cannot apply.", LiveMixins.PROPERTY);
+        }
+
+        try {
+            LiveMixins.startLaunch(launch);
+        } catch (IllegalStateException e) {
+            throw new FormattedException("Prebake: mixins left for the launch",
+                    "The bake left the mixins %s for the launch (-D%s), but they cannot be applied: %s. Start the game with "
+                    + "the run script or arguments file that the bake wrote, or bake without -D%2$s.",
+                    launch.names().format(), LiveMixins.PROPERTY, e.getMessage());
+        }
+
+        return launch;
     }
 
     private void readSubstitutes(Path bakeDir) {
@@ -286,9 +325,15 @@ public final class BakedLauncher extends FabricLauncherBase {
     @Override
     public byte[] getClassByteArray(String name, boolean runTransformers) throws IOException {
         // Classes on the class path are already in their final, transformed form.
+        byte[] bytes;
+
         try (InputStream in = classLoader.getResourceAsStream(LoaderUtil.getClassFileName(name))) {
-            return in == null ? null : in.readAllBytes();
+            bytes = in == null ? null : in.readAllBytes();
         }
+
+        // Classes of jars with mixins left for the launch are not baked: Fabric's transformations, as on Knot.
+        if (bytes != null && runTransformers && live != null) bytes = LiveMixins.preMixinBytes(name, bytes, envType, isDevelopment());
+        return bytes;
     }
 
     @Override

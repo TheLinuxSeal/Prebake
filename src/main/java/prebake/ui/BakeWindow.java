@@ -41,6 +41,7 @@ import javax.swing.JProgressBar;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import javax.swing.UIManager;
@@ -52,6 +53,7 @@ import static prebake.ui.WindowProtocol.DONE;
 import static prebake.ui.WindowProtocol.FAILED;
 import static prebake.ui.WindowProtocol.FAILED_STATE;
 import static prebake.ui.WindowProtocol.LOG;
+import static prebake.ui.WindowProtocol.MIXINS;
 import static prebake.ui.WindowProtocol.PENDING;
 import static prebake.ui.WindowProtocol.PLAY;
 import static prebake.ui.WindowProtocol.RUNNING;
@@ -89,6 +91,8 @@ public final class BakeWindow {
     private JButton start;
     private JButton show;
     private Component controlsGap;
+    private JPanel mixinsRow;
+    private JTextField mixins;
     private JButton play;
     private JButton next;
     private Timer countdown;
@@ -153,6 +157,10 @@ public final class BakeWindow {
         start.setVisible(false);
         start.addActionListener(event -> {
             setControls(false, show.isVisible());
+            if (mixinsRow.isVisible()) {
+                mixins.setEditable(false);
+                answer(WindowProtocol.line(MIXINS, mixins.getText().trim()));
+            }
             answer(START);
         });
         show = new JButton("Show the hidden game");
@@ -172,15 +180,33 @@ public final class BakeWindow {
         controls.add(Box.createRigidArea(new Dimension(0, start.getPreferredSize().height)));
         setControls(false, false);
 
+        // For mod developers: mixins the bake leaves out, for Mixin to apply at launch. Shows once the agent sends them.
+        mixinsRow = new JPanel(new BorderLayout(8, 0));
+        JLabel mixinsLabel = new JLabel("Mixins to apply at launch:");
+        mixins = new JTextField();
+        mixins.setToolTipText("<html>For mod developers. Mixin configs (examplemod.mixins.json) or mixin classes, separated by "
+                + "commas.<br>The bake leaves them out and they are applied as the game loads, as without Prebake; the "
+                + "jars that hold them<br>are not baked, so building them again needs no new bake. Leave empty to bake "
+                + "everything.</html>");
+        mixinsLabel.setLabelFor(mixins);
+        mixinsLabel.setToolTipText(mixins.getToolTipText());
+        mixinsRow.add(mixinsLabel, BorderLayout.WEST);
+        mixinsRow.add(mixins, BorderLayout.CENTER);
+        mixinsRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, mixins.getPreferredSize().height));
+        mixinsRow.setVisible(false);
+
         stepPanel = new JPanel(new GridBagLayout());
         for (JLabel label : new JLabel[] {title, subtitle}) label.setAlignmentX(Component.LEFT_ALIGNMENT);
         controls.setAlignmentX(Component.LEFT_ALIGNMENT);
+        mixinsRow.setAlignmentX(Component.LEFT_ALIGNMENT);
         stepPanel.setAlignmentX(Component.LEFT_ALIGNMENT);
         top.add(title);
         top.add(Box.createVerticalStrut(4));
         top.add(subtitle);
         top.add(Box.createVerticalStrut(12));
         top.add(controls);
+        top.add(Box.createVerticalStrut(10));
+        top.add(mixinsRow);
         top.add(Box.createVerticalStrut(12));
         top.add(stepPanel);
         root.add(top, BorderLayout.NORTH);
@@ -280,6 +306,14 @@ public final class BakeWindow {
                 bar.setIndeterminate(steps.values().stream().anyMatch(step -> step.state.equals(RUNNING)));
             }
             case STATUS -> status.setText(WindowProtocol.fields(line, 2)[1]);
+            case MIXINS -> {
+                String[] fields = WindowProtocol.fields(line, 3);
+                mixins.setText(fields[1]);
+                mixins.setEditable(fields[2].equals("1"));
+                if (!mixins.isEditable()) mixins.setToolTipText("Set by -Dprebake.ignoreMixins in the game's JVM arguments.");
+                mixinsRow.setVisible(true);
+                frame.pack();
+            }
             case BUTTONS -> {
                 String[] fields = WindowProtocol.fields(line, 4);
                 // Start and Show the hidden game show only while they work: a greyed-out button reads like an enabled

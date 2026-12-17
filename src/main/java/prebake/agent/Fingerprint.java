@@ -5,8 +5,11 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -14,6 +17,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+import prebake.runtime.LiveMixins;
+import prebake.util.Json;
 
 /**
  * What a bake was made from, cheap enough to compute on every launch: prebake.jar, the Java runtime, the class
@@ -22,6 +30,9 @@ import java.util.zip.CRC32;
  * <p>The agent runs the baked game only if the fingerprint of the launch equals the one stored with the bake, so it
  * never starts a bake that the baked launcher would reject for a changed mod set. Mod configuration files are not
  * part of it: one that turns a mod's mixins on or off needs a new bake by hand (delete the bake directory).
+ *
+ * <p>A mod jar that holds mixins left for the launch ({@link LiveMixins}) is not baked; it counts only by what the bake
+ * took from it ({@link #liveState}), so that a developer's new build of it needs no new bake.
  *
  * <p>One line per input, {@code kind<TAB>value[<TAB>state]}.
  */
@@ -41,9 +52,10 @@ final class Fingerprint {
         lines.add("gameDir\t" + in.gameDir());
         in.properties().forEach((key, value) -> lines.add("property\t" + key + "=" + value));
 
+        LiveMixins.Names liveMixins = LiveMixins.Names.parse(in.properties().get(LiveMixins.PROPERTY));
         for (String entry : in.classPath()) lines.add(line("classpath", in.workDir().resolve(entry)));
         for (String entry : in.libraries()) lines.add(line("library", in.workDir().resolve(entry)));
-        for (Path mod : list(in.modsDir())) lines.add(line("mod", mod));
+        for (Path mod : list(in.modsDir())) lines.add(modLine(mod, liveMixins));
 
         if (in.loader() == Loader.NEOFORGE) {
             // FML's own settings, which include dependency overrides. FML saves the file at every start, so its
@@ -61,7 +73,7 @@ final class Fingerprint {
             boolean listFile = path.startsWith("@");
             Path target = in.workDir().resolve(listFile ? path.substring(1) : path);
             lines.add(line("file", target));
-            if (!listFile && Files.isDirectory(target)) list(target).forEach(mod -> lines.add(line("mod", mod)));
+            if (!listFile && Files.isDirectory(target)) list(target).forEach(mod -> lines.add(modLine(mod, liveMixins)));
         }
 
         lines.add(line("file", in.gameDir().resolve("config").resolve("fabric_loader_dependencies.json")));
@@ -88,7 +100,7 @@ final class Fingerprint {
                 case "loader" -> "the mod loader changed";
                 case "side", "gameDir" -> "the game directory changed";
                 case "property" -> "the option " + parts[1].substring(0, Math.max(0, parts[1].indexOf('='))) + " changed";
-                case "mod" -> "mod " + what + (existed ? " changed" : " was added");
+                case "mod", "live" -> "mod " + what + (existed ? " changed" : " was added");
                 case "classpath", "library" -> "game or loader library " + what + (existed ? " changed" : " was added");
                 default -> what + " changed";
             };
@@ -99,7 +111,7 @@ final class Fingerprint {
             String[] parts = line.split("\t", -1);
             String what = parts.length > 1 ? fileName(parts[1]) : parts[0];
             return switch (parts[0]) {
-                case "mod" -> "mod " + what + " was removed";
+                case "mod", "live" -> "mod " + what + " was removed";
                 case "classpath", "library" -> "game or loader library " + what + " was removed";
                 case "property" -> "the option " + parts[1].substring(0, Math.max(0, parts[1].indexOf('='))) + " was removed";
                 case "loader" -> "the mod loader changed";
@@ -121,6 +133,105 @@ final class Fingerprint {
     private static String fileName(String path) {
         int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
         return slash >= 0 ? path.substring(slash + 1) : path;
+    }
+
+    private static String modLine(Path mod, LiveMixins.Names liveMixins) {
+        String state = liveMixins.isEmpty() ? null : liveState(mod, liveMixins);
+        return state == null ? line("mod", mod) : "live\t" + mod.toAbsolutePath().normalize() + "\t" + state;
+    }
+
+    /**
+     * For a mod jar that holds a listed config or mixin class, the state of what the bake took from it: its metadata,
+     * Mixin configs and other files outside {@code assets/} and {@code data/} (access wideners, nested jars), and the
+     * classes of the mixins (and config plugins) that the bake applied, by the checksums in the jar's directory.
+     * Its other classes load from the jar at launch, and the listed configs and mixins apply there. Null if the jar
+     * holds no listed name, or cannot be read.
+     */
+    static String liveState(Path jar, LiveMixins.Names liveMixins) {
+        if (!jar.getFileName().toString().endsWith(".jar")) return null;
+
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            boolean live = liveMixins.configs().stream().anyMatch(config -> zip.getEntry(config) != null)
+                    || liveMixins.classFiles().stream().anyMatch(file -> zip.getEntry(file) != null);
+            if (!live) return null;
+
+            Set<String> bakedClasses = bakedMixinClasses(zip, liveMixins);
+            List<String> watched = new ArrayList<>();
+
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                String name = entry.getName();
+                if (!entry.isDirectory() && bakeUses(name, liveMixins, bakedClasses)) {
+                    watched.add(name + " " + Long.toHexString(entry.getCrc()));
+                }
+            }
+
+            Collections.sort(watched);
+            CRC32 crc = new CRC32();
+            for (String entry : watched) crc.update((entry + "\n").getBytes(StandardCharsets.UTF_8));
+            return watched.size() + " files the bake used\tcrc " + Long.toHexString(crc.getValue());
+        } catch (IOException | RuntimeException e) {
+            return null;
+        }
+    }
+
+    private static boolean bakeUses(String name, LiveMixins.Names liveMixins, Set<String> bakedClasses) {
+        if (name.endsWith(".class")) {
+            if (bakedClasses.contains(name)) return true;
+            int inner = name.indexOf('$');
+            return inner > 0 && bakedClasses.contains(name.substring(0, inner) + ".class");
+        }
+
+        if (name.startsWith("assets/") || name.startsWith("data/")) return false;
+        if (name.equalsIgnoreCase("META-INF/MANIFEST.MF")) return false; // some builds stamp it
+        return !liveMixins.configs().contains(name);
+    }
+
+    /** The class files of the mixins and config plugins of the jar's configs that the bake applied. */
+    private static Set<String> bakedMixinClasses(ZipFile zip, LiveMixins.Names liveMixins) throws IOException {
+        Set<String> result = new HashSet<>();
+        Object metadata = readJson(zip, "fabric.mod.json");
+        if (metadata == null) return result;
+
+        List<?> configs = Json.list(metadata, "mixins");
+        if (configs == null) return result;
+
+        for (Object entry : configs) {
+            String name = entry instanceof String s ? s : Json.string(entry, "config");
+            if (name == null || liveMixins.configs().contains(name)) continue;
+
+            Object config = readJson(zip, name);
+            if (config == null) continue;
+
+            String pkg = Json.string(config, "package");
+            String prefix = pkg == null || pkg.isEmpty() ? "" : pkg + ".";
+
+            for (String key : List.of("mixins", "client", "server")) {
+                List<?> mixins = Json.list(config, key);
+                if (mixins == null) continue;
+
+                for (Object mixin : mixins) {
+                    if (!(mixin instanceof String simple)) continue;
+                    String className = prefix + simple;
+                    if (!liveMixins.classes().contains(className)) result.add(className.replace('.', '/') + ".class");
+                }
+            }
+
+            String plugin = Json.string(config, "plugin");
+            if (plugin != null) result.add(plugin.replace('.', '/') + ".class");
+        }
+
+        return result;
+    }
+
+    private static Object readJson(ZipFile zip, String name) throws IOException {
+        ZipEntry entry = zip.getEntry(name);
+        if (entry == null) return null;
+
+        try (var in = zip.getInputStream(entry)) {
+            return Json.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8));
+        } catch (RuntimeException e) {
+            return null; // not JSON: the bake would have failed on it, and the next one will say why
+        }
     }
 
     private static String line(String kind, Path path) {

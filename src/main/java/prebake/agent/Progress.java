@@ -34,6 +34,12 @@ interface Progress {
     /** The player's next request ({@link WindowProtocol#SHOW}, {@link WindowProtocol#PLAY}), or null. */
     String request();
 
+    /** Shows the mixins the bake leaves for the launch, in a box the player may change before Start if {@code editable}. */
+    void mixins(String list, boolean editable);
+
+    /** What that box held when the player pressed Start, or null: no window, or no box. */
+    String mixinsAnswer();
+
     /** Says that something failed, and gives the player up to {@code seconds} to read it. */
     void failed(String text, int seconds);
 
@@ -47,6 +53,7 @@ interface Progress {
         private final Console console = new Console();
         private final Thread reader;
         private volatile boolean gone;
+        private volatile String mixinsAnswer;
 
         Window(Process process) {
             this.process = process;
@@ -78,7 +85,13 @@ interface Progress {
         private void readRequests() {
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
-                while ((line = reader.readLine()) != null) requests.add(line.trim());
+                while ((line = reader.readLine()) != null) {
+                    if (line.startsWith(WindowProtocol.MIXINS + "\t")) {
+                        mixinsAnswer = WindowProtocol.fields(line, 2)[1].trim();
+                    } else {
+                        requests.add(line.trim());
+                    }
+                }
             } catch (IOException e) {
                 // The window is gone.
             }
@@ -168,6 +181,16 @@ interface Progress {
         }
 
         @Override
+        public void mixins(String list, boolean editable) {
+            send(WindowProtocol.MIXINS, list, editable ? "1" : "0");
+        }
+
+        @Override
+        public String mixinsAnswer() {
+            return mixinsAnswer;
+        }
+
+        @Override
         public void failed(String text, int seconds) {
             send(WindowProtocol.FAILED, text, Integer.toString(seconds));
             long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds + 5);
@@ -235,6 +258,15 @@ interface Progress {
 
         @Override
         public String request() {
+            return null;
+        }
+
+        @Override
+        public void mixins(String list, boolean editable) {
+        }
+
+        @Override
+        public String mixinsAnswer() {
             return null;
         }
 

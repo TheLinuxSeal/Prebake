@@ -1,6 +1,7 @@
 package prebake.cli;
 
 import prebake.runtime.BakeManifest;
+import prebake.runtime.LiveMixins;
 import prebake.runtime.DefinedClasses;
 import prebake.runtime.ClassPathSubstitutes;
 import prebake.runtime.RuntimeClassPath;
@@ -131,6 +132,10 @@ final class NativeCommand {
 
         BakeManifest manifest = BakeManifest.read(bakeDir);
         if (!manifest.complete()) throw new UsageException("the bake in " + bakeDir + " is incomplete (see bake-report.txt)");
+        if (Files.exists(bakeDir.resolve(LiveMixins.FILE))) {
+            throw new UsageException("the bake in " + bakeDir + " leaves mixins for the launch (-D" + LiveMixins.PROPERTY
+                    + "), which a native executable cannot apply; bake without it first");
+        }
         if (!side.equals(manifest.side())) {
             throw new UsageException("the bake in " + bakeDir + " is for the " + manifest.side() + ", not the " + side);
         }

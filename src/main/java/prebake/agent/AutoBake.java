@@ -11,6 +11,8 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import prebake.runtime.LiveMixins;
 import prebake.ui.WindowProtocol;
 import prebake.util.BakeFiles;
 
@@ -43,7 +45,8 @@ final class AutoBake implements AutoCloseable {
     /** The bake's summary: {@code [prebake] baked 64,263 classes in 16.3 s: ...} (NeoForge) or {@code ... scanned in} (Fabric). */
     private static final Pattern SUMMARY = Pattern.compile("\\[prebake] (?:baked )?([\\d,.]+ classes)(?: scanned)? in ([\\d.]+ s)");
 
-    private final LaunchInputs in;
+    /** The launch's inputs; the player may change the mixins to leave for the launch before Start. */
+    private LaunchInputs in;
     private final AgentFiles files;
     private Progress progress;
     private boolean recordShown;
@@ -68,6 +71,7 @@ final class AutoBake implements AutoCloseable {
         if (progress == null) progress = new Progress.Console();
 
         if (baking) progress.step(BAKE, PENDING, BAKE_LABEL, "");
+        if (baking && in.loader() == Loader.FABRIC) progress.mixins(IgnoredMixins.of(in), !IgnoredMixins.setByProperty());
         recordShown = Relauncher.trainingSupported(in) && Relauncher.archiveToSave(in, files, baking);
         if (recordShown) progress.step(RECORD, PENDING, RECORD_LABEL, "");
         progress.step(START, PENDING, START_LABEL, "");
@@ -81,7 +85,32 @@ final class AutoBake implements AutoCloseable {
     private boolean begin() {
         if (begun) return true;
         begun = true;
-        return Settings.autoStart() || progress.awaitStart();
+        if (!Settings.autoStart() && !progress.awaitStart()) return false;
+
+        String answer = progress.mixinsAnswer();
+
+        if (answer != null && in.loader() == Loader.FABRIC && !IgnoredMixins.setByProperty()) {
+            String list = LiveMixins.Names.parse(answer).format();
+
+            try {
+                IgnoredMixins.save(files, list);
+            } catch (IOException e) {
+                Log.warn("cannot keep the mixins to apply at launch for the next launches", e);
+            }
+
+            if (!list.equals(IgnoredMixins.of(in))) {
+                in = IgnoredMixins.apply(in, list);
+                Log.info(list.isEmpty() ? "No mixins to apply at launch any more: the bake applies them all."
+                        : "Mixins to apply at launch, as typed in Prebake's window: " + list);
+            }
+        }
+
+        return true;
+    }
+
+    /** The launch's inputs, with the mixins to leave for the launch as the player last set them. */
+    LaunchInputs inputs() {
+        return in;
     }
 
     /** The player chose Play now before Start: the game starts as usual, and the window opens again next time. */
@@ -114,6 +143,7 @@ final class AutoBake implements AutoCloseable {
     boolean bake(String reason, String fingerprint) throws IOException {
         Progress p = progress(true);
         if (!begin()) return playAsUsual();
+        fingerprint = Fingerprint.compute(in); // the mixins to leave for the launch may have changed
 
         Process bake = BackgroundBake.start(in, files);
 

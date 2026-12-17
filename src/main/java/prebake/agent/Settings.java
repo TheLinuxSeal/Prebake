@@ -3,6 +3,8 @@ package prebake.agent;
 import java.nio.file.Path;
 import java.util.Locale;
 
+import prebake.runtime.LiveMixins;
+
 /**
  * The agent's options, as system properties so they can go next to {@code -javaagent:prebake.jar} in a launcher's
  * JVM arguments.
@@ -35,6 +37,13 @@ final class Settings {
      * hand. Default {@code false}.
      */
     static final String NATIVE = "prebake.native";
+    /**
+     * Mixins the bake leaves out, for Mixin to apply as the game loads (Fabric): Mixin configs
+     * ({@code examplemod.mixins.json}) or mixin classes, separated by commas. For mod developers: the jars that hold
+     * them are not baked, so building them again needs no new bake. Prebake's window has a box for the list, which
+     * this property takes the place of. See {@code prebake.runtime.LiveMixins}.
+     */
+    static final String IGNORE_MIXINS = LiveMixins.PROPERTY;
     /** {@code true}: print stack traces with warnings. */
     static final String DEBUG = "prebake.debug";
 

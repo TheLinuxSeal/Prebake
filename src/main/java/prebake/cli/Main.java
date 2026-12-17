@@ -74,6 +74,12 @@ public final class Main {
                   --jvm-arg ARG      Extra argument for the bake JVM (repeatable), e.g. --jvm-arg -Xmx4G
                   --keep-going       Write output even if some classes failed to transform. The result
                                      is marked incomplete and the baked launcher refuses to start it.
+                  --ignore-mixins LIST
+                                     For mod developers: leave these mixins out of the bake, for Mixin
+                                     to apply at launch. Mixin configs (examplemod.mixins.json) or
+                                     mixin classes, separated by commas. The jars that hold them are
+                                     not baked, so new builds of them need no new bake. Default: the
+                                     prebake.ignoreMixins system property.
 
                 native options:
                   --server-dir DIR        The baked server install. One of the two is required.

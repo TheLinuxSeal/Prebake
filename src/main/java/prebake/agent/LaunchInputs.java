@@ -216,6 +216,19 @@ record LaunchInputs(Loader loader, String side, Path agentJar, Path javaCommand,
         return result;
     }
 
+    /** These inputs with a system property set to {@code value}, or without it if {@code value} is null. */
+    LaunchInputs withProperty(String key, String value) {
+        SortedMap<String, String> changed = new TreeMap<>(properties);
+        if (value == null) {
+            changed.remove(key);
+        } else {
+            changed.put(key, value);
+        }
+
+        return new LaunchInputs(loader, side, agentJar, javaCommand, javaHome, javaVersion, workDir, gameDir, modsDir,
+                classPath, libraries, changed, mainClass, jvmArgs, gameArgs);
+    }
+
     /** What the bake JVM needs to compute the same fingerprint. */
     void write(Path file) throws IOException {
         Properties out = new Properties();

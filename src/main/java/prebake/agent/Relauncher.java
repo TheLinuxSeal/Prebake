@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 import prebake.neoforge.NeoForgeAgent;
+import prebake.runtime.LiveMixins;
 import prebake.util.ArgFiles;
 import prebake.util.BakeFiles;
 import prebake.util.CrashReporters;
@@ -287,7 +288,10 @@ final class Relauncher {
             addClassDataOptions(command, files);
             // The hidden start ran the agent. Once it is noted, so does every archive after it (the option goes in
             // the archive), until Java changes, which makes the JVM save a new one anyway.
-            if (archiveNeedsAgentOption(in, files)) command.addAll(AGENT_ARCHIVING);
+            // So does a bake that leaves mixins for the launch: its arguments file starts an agent (LiveMixins).
+            if (archiveNeedsAgentOption(in, files) || Files.exists(files.dir.resolve(LiveMixins.FILE))) {
+                command.addAll(AGENT_ARCHIVING);
+            }
             // Lets the baked launcher check that the archive was used (jdk.internal.misc.CDS).
             command.add("--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED");
         }

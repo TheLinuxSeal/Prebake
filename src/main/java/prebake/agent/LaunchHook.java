@@ -62,6 +62,12 @@ public final class LaunchHook {
 
         AgentFiles files = new AgentFiles(Settings.bakeDir(in.workDir(), in.gameDir()), in.side());
 
+        if (in.loader() == Loader.FABRIC) {
+            in = IgnoredMixins.apply(in, IgnoredMixins.current(files));
+        } else if (IgnoredMixins.setByProperty()) {
+            Log.info("-D" + Settings.IGNORE_MIXINS + " works with Fabric only: NeoForge's bake applies every mixin.");
+        }
+
         try (AutoBake auto = AutoBake.forLaunch(in, files)) {
             decide(in, files, auto);
         }
@@ -83,6 +89,8 @@ public final class LaunchHook {
             return;
         }
 
+        // The player may change the mixins to leave for the launch in Prebake's window before Start.
+        if (auto != null) in = auto.inputs();
         String fingerprint = Fingerprint.compute(in);
 
         if (forceRebake) {
@@ -98,6 +106,8 @@ public final class LaunchHook {
             Log.info(Agent.FORCE_REBAKE + ": baking again. Remove " + Agent.FORCE_REBAKE
                     + " before the next launch, or every launch bakes again.");
             if (!auto.bake("Baking again, as asked", fingerprint)) return;
+            in = auto.inputs();
+            fingerprint = Fingerprint.compute(in);
         }
 
         for (boolean baked = false; ; baked = true) {
@@ -139,6 +149,8 @@ public final class LaunchHook {
             }
 
             if (!auto.bake(reason, fingerprint)) return;
+            in = auto.inputs();
+            fingerprint = Fingerprint.compute(in);
         }
     }
 

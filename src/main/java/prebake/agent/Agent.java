@@ -10,6 +10,8 @@ import java.util.List;
 
 import prebake.baker.DefinedClassRecorder;
 import prebake.neoforge.NeoForgeAgent;
+import prebake.runtime.LiveMixins;
+import prebake.runtime.LiveMixinsAgent;
 import prebake.util.BakeFiles;
 
 /**
@@ -45,6 +47,13 @@ public final class Agent {
 
         if (!neoForge && BAKE_ARGUMENT.equals(arguments)) {
             DefinedClassRecorder.install(instrumentation);
+            LiveMixinsAgent.install(instrumentation, false);
+            return;
+        }
+
+        // A baked game whose bake left mixins for the launch (-Dprebake.ignoreMixins).
+        if (!neoForge && LiveMixins.AGENT_ARGUMENT.equals(arguments)) {
+            LiveMixinsAgent.install(instrumentation, true);
             return;
         }
 

@@ -16,6 +16,8 @@ final class BakeResult {
     int scanned;
     int unchanged;
     int skippedUntransformable;
+    /** Classes of jars that hold mixins left for the launch: they load unbaked. */
+    int leftForLaunch;
 
     final SortedSet<String> fabricTransformed = new TreeSet<>();
     final SortedSet<String> mixinTransformed = new TreeSet<>();

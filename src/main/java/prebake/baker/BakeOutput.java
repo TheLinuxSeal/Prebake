@@ -28,6 +28,7 @@ import java.util.zip.ZipEntry;
 import prebake.agent.Training;
 import prebake.runtime.BakeManifest;
 import prebake.runtime.ClassPathSubstitutes;
+import prebake.runtime.LiveMixins;
 import prebake.runtime.MixinPlugins;
 import prebake.util.ArgFiles;
 import prebake.util.BakeFiles;
@@ -73,6 +74,8 @@ final class BakeOutput {
             Set<String> signedSplitPackages,
             List<MixinPlugins.Config> mixinConfigs,
             SortedSet<String> pluginApplyHooks,
+            LiveMixins.Names liveMixins,
+            List<String> liveConfigs,
             List<String> launchJvmArgs,
             List<String> defaultJavaOpts,
             List<String> gameArgs,
@@ -107,7 +110,16 @@ final class BakeOutput {
         for (String file : BakeFiles.cacheFiles(in.side())) BakeFiles.deleteIfExists(in.outDir().resolve(file));
         if (in.runScript()) writeRunScript(in);
         MixinPlugins.write(in.outDir(), in.mixinConfigs());
+        LiveMixins.write(in.outDir(), in.liveMixins(), in.liveConfigs(), gameSources(overlay, in.codeSources(), substitutes));
         in.manifest().write(in.outDir());
+    }
+
+    /** The class path entries of the game, as on the baked class path: the overlay and Knot's code sources. */
+    static List<Path> gameSources(Path overlay, List<Path> codeSources, Map<Path, Path> substitutes) {
+        List<Path> result = new ArrayList<>();
+        result.add(overlay);
+        codeSources.forEach(source -> result.add(substitutes.getOrDefault(source, source)));
+        return result;
     }
 
     static List<String> jvmArgs(Inputs in, Path overlay, Map<Path, Path> substitutes) {
@@ -127,6 +139,8 @@ final class BakeOutput {
         // prebake.jar for game libraries.
         args.add("-Dfabric.systemLibraries=" + overlay + File.pathSeparator + in.toolJar());
         args.add("-Dprebake.bakeDir=" + in.outDir());
+        // Mixins left for the launch: the agent hands the game's classes to Mixin as they load (LiveMixins).
+        if (!in.liveMixins().isEmpty()) args.add("-javaagent:" + in.toolJar() + "=" + LiveMixins.AGENT_ARGUMENT);
         args.add("-cp");
         args.add(String.join(File.pathSeparator, classPath.stream().map(Path::toString).toList()));
         return args;
@@ -234,6 +248,12 @@ final class BakeOutput {
 
         lines.add("# Tracing runs for prebake native need not record a cache, and may use another JDK.");
         lines.add("[ \"${PREBAKE_TRACE:-0}\" = 0 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
+
+        if (!in.liveMixins().isEmpty()) {
+            lines.add("# This bake leaves mixins for the launch (-D" + LiveMixins.PROPERTY + "), which an agent applies as classes load;");
+            lines.add("# a cache would hold classes from before their mixins changed.");
+            lines.add("[ \"$aot_mode\" != auto ] || aot_mode=off");
+        }
 
         lines.add("aot_key() { # what a recorded cache depends on besides the bake: the JDK and the JVM options");
         lines.add("  local real");
@@ -349,6 +369,7 @@ final class BakeOutput {
         out.printf("  changed by Fabric transforms:       %,d%n", result.fabricTransformed.size());
         out.printf("  changed by Mixin:                   %,d%n", result.mixinTransformed.size());
         out.printf("  never transformed by Knot (log4j):  %,d%n", result.skippedUntransformable);
+        if (!in.liveMixins().isEmpty()) out.printf("  in jars with mixins left for launch: %,d%n", result.leftForLaunch);
         out.printf("  mixin classes (not loadable):       %,d%n", result.mixinClasses.size());
         out.printf("  other-side only (stripped):         %,d%n", result.environmentStripped.size());
         out.printf("  unreadable:                         %,d%n", result.unreadable.size());
@@ -356,6 +377,12 @@ final class BakeOutput {
         out.printf("defined during the bake:              %,d%n", result.definedDuringBake.size());
         out.printf("overlay entries:                      %,d%n", result.overlay.size());
         out.println();
+
+        if (!in.liveMixins().isEmpty()) {
+            out.printf("mixins left for the launch (-D%s): %s%n", LiveMixins.PROPERTY, in.liveMixins().format());
+            out.printf("  Mixin gets these configs at launch: %s%n", in.liveConfigs().isEmpty() ? "none" : String.join(", ", in.liveConfigs()));
+            out.println();
+        }
 
         section(out, "Failures", result.failures().isEmpty() ? List.of() : result.failures().stream().map(failure -> {
             StringWriter trace = new StringWriter();

@@ -96,6 +96,25 @@ To bake again although nothing in the fingerprint changed, launch once with `--f
 again) and bakes after the game exits. Remove it before the next launch, or every launch bakes again. It has no
 effect while a bake is still running.
 
+### Mixins applied at launch (for mod developers)
+
+A mod developer who changes their mixins often would wait for a bake after every build. List those mixins in the box
+under Start in Prebake's window, or with `-Dprebake.ignoreMixins=examplemod.mixins.json` (Mixin configs, or mixin
+classes such as `com.example.mixin.FooMixin`, separated by commas; the property takes the box's place). The window
+shows when the game needs a bake: to change the list otherwise, launch once with `--force-rebake`. By hand:
+`prebake bake --ignore-mixins LIST`. Fabric only.
+
+- The bake leaves those mixins out, and Mixin applies them as the game loads, as on plain Fabric, on top of the
+  baked classes.
+- The jars that hold them are not baked at all: their classes load from the jar, with Fabric's transformations and
+  every mixin that targets them, so a new build of such a jar starts without a bake. Only a change to what the bake
+  took from the jar bakes again: `fabric.mod.json`, Mixin configs that are not listed, the mixins and config plugins
+  the bake applied, the access widener, nested jars.
+- The baked game then starts with `-javaagent:prebake.jar=live-mixins` (the bake's arguments file has it), which hands
+  each class to Mixin as it loads. `run-client.sh` and `run-server.sh` use no JDK AOT cache for such a bake.
+- A mixin applied at launch comes after the baked ones in a class, whatever its priority. `prebake native` refuses
+  such a bake.
+
 - **Servers on Java 22+** print the JDK's warning about the native call that replaces the process; add
   `--enable-native-access=ALL-UNNAMED` to silence it (Minecraft's client arguments already include it).
 - **The switch costs one extra JVM start.** That is about 0.1 s normally, but each JVM start took 1.1 s here with

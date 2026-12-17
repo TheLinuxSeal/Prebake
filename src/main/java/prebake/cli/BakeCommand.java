@@ -10,6 +10,7 @@ import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
 import java.util.List;
 
+import prebake.runtime.LiveMixins;
 import prebake.util.ArgFiles;
 import prebake.util.BakeFiles;
 import prebake.util.CrashReporters;
@@ -45,6 +46,7 @@ final class BakeCommand {
         String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
         List<String> extraJvmArgs = new ArrayList<>();
         boolean keepGoing = false;
+        String ignoreMixins = System.getProperty(LiveMixins.PROPERTY);
 
         for (int i = 0; i < args.size(); i++) {
             String arg = args.get(i);
@@ -58,6 +60,7 @@ final class BakeCommand {
                 case "--java" -> java = value(args, ++i, arg);
                 case "--jvm-arg" -> extraJvmArgs.add(value(args, ++i, arg));
                 case "--keep-going" -> keepGoing = true;
+                case "--ignore-mixins" -> ignoreMixins = value(args, ++i, arg);
                 default -> throw new UsageException("unknown option '" + arg + "'");
             }
         }
@@ -102,6 +105,8 @@ final class BakeCommand {
         command.addAll(extraJvmArgs);
         // Records classes that mixin tooling defines while applying mixins (see DefinedClassRecorder).
         command.add("-javaagent:" + toolJar + "=bake");
+        LiveMixins.Names liveMixins = LiveMixins.Names.parse(ignoreMixins);
+        if (!liveMixins.isEmpty()) command.add("-D" + LiveMixins.PROPERTY + "=" + liveMixins.format());
         command.add("-Dfabric.gameJarPath=" + launch.gameJar());
         // Without this, Fabric would classify prebake.jar as a game library and put it on Knot's class path.
         command.add("-Dfabric.systemLibraries=" + toolJar);
