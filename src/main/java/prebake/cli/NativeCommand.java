@@ -16,6 +16,7 @@ import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.FileTime;
 import java.nio.file.attribute.PosixFilePermissions;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -55,6 +56,15 @@ final class NativeCommand {
     /** The Java version whose Foreign Function and Memory API LWJGL's multi-release jar uses. */
     private static final int FOREIGN_API = 22;
     private static final String VERSIONS = "META-INF/versions/";
+    /**
+     * Netty channels that a client's integrated server creates through their constructors, reflectively (Netty's
+     * {@code ReflectiveChannelFactory}): every singleplayer world needs them, but only a training run that opened one
+     * records them.
+     */
+    static final List<String> CLIENT_CONSTRUCTED = List.of("io.netty.channel.local.LocalServerChannel",
+            "io.netty.channel.local.LocalChannel");
+    /** Not registered by name after a title-screen training run: see {@link #classNames}. */
+    private static final String ICU = "com/ibm/icu/";
 
     private NativeCommand() {
     }
@@ -117,8 +127,20 @@ final class NativeCommand {
         Path nativeDir = bakeDir.resolve(BakeFiles.NATIVE_DIR);
         Path agentConfig = bakeDir.resolve(BakeFiles.AGENT_CONFIG_DIR);
         checkTrainingConfig(agentConfig, bakeDir, graalvm, side);
+        boolean titleScreenTraining = client && Files.exists(bakeDir.resolve(BakeFiles.TITLE_SCREEN_TRAINING));
 
         String imageClassPath = imageClassPath(setup.classPath(), nativeDir.resolve(IMAGE_CLASSPATH_DIR));
+        List<String> byName = List.of();
+        List<String> modJars = List.of();
+
+        if (titleScreenTraining) {
+            byName = classNames(imageClassPath);
+            modJars = modJars(imageClassPath);
+            System.out.println("[prebake] the training stopped at the title screen (PREBAKE_TRACE=title), so the build adds what"
+                    + " a world needs: " + byName.size() + " classes registered by name, for mods that look up the game's"
+                    + " classes and methods, and the whole code of " + modJars.size() + " mod jars (-H:Preserve)");
+        }
+
         Path definedClassesDir = nativeDir.resolve(IMAGE_CLASSPATH_DIR).resolve(DEFINED_CLASSES);
         List<String> definedClasses = writeDefinedClasses(bakeDir.resolve(BakeFiles.DEFINED_CLASSES_DIR), definedClassesDir);
         if (!definedClasses.isEmpty()) {
@@ -127,7 +149,8 @@ final class NativeCommand {
         }
 
         Path prebakeConfig = nativeDir.resolve(PREBAKE_CONFIG_DIR);
-        int resources = writeImageConfig(prebakeConfig, setup.gameJars(), definedClasses);
+        int resources = writeImageConfig(prebakeConfig, setup.gameJars(), definedClasses,
+                client ? CLIENT_CONSTRUCTED : List.of(), byName);
 
         List<String> imageArgs = new ArrayList<>();
         imageArgs.add("-cp");
@@ -154,6 +177,8 @@ final class NativeCommand {
         // A client's OSHI (Minecraft's system report) calls native code through the Foreign Function API, which
         // images only support with this option.
         if (client) imageArgs.add("-H:+ForeignAPISupport");
+        // After a title-screen training run: the mods' code that only runs in a world, which no run has seen.
+        for (String jar : modJars) imageArgs.add("-H:Preserve=path=" + jar);
         imageArgs.add("-H:-UnlockExperimentalVMOptions");
         imageArgs.addAll(extraArgs);
         imageArgs.add(client ? CLIENT_MAIN_CLASS : MAIN_CLASS);
@@ -206,8 +231,12 @@ final class NativeCommand {
                       PREBAKE_TRACE=1 JAVA=%s %s
                     Let it start, use it the way it will be used (join, explore, run your usual commands), then stop it.
                     GraalVM's agent records the reflection, resource and JNI use that native-image cannot see on its
-                    own, and Prebake the classes that mods generate; every run adds to them."""
-                    .formatted(agentConfig, side, graalvm.resolve("bin").resolve("java"), bakeDir.resolve(BakeFiles.runScript(side))));
+                    own, and Prebake the classes that mods generate; every run adds to them.%s"""
+                    .formatted(agentConfig, side, graalvm.resolve("bin").resolve("java"), bakeDir.resolve(BakeFiles.runScript(side)),
+                            side.equals(BakeFiles.CLIENT) ? """
+
+                    Or, more experimental: with PREBAKE_TRACE=title the client starts hidden and closes itself at the
+                    title screen, and the build adds what a world needs.""" : ""));
         }
 
         FileTime baked = Files.getLastModifiedTime(bakeDir.resolve(BakeManifest.FILE_NAME));
@@ -230,11 +259,14 @@ final class NativeCommand {
      *       embedded tree, and the game would load it a second time as part of the vanilla pack.</li>
      *   <li>The classes that mods generated in training runs, for {@link DefinedClasses} to find by name, and their
      *       index.</li>
+     *   <li>{@code constructed}: classes whose constructors code calls reflectively ({@link #CLIENT_CONSTRUCTED}).</li>
+     *   <li>{@code byName}: classes registered by name ({@link #classNames}).</li>
      * </ul>
      *
      * @return the number of game files embedded
      */
-    static int writeImageConfig(Path dir, List<Path> gameJars, List<String> definedClasses) throws IOException {
+    static int writeImageConfig(Path dir, List<Path> gameJars, List<String> definedClasses, List<String> constructed,
+            Collection<String> byName) throws IOException {
         TreeSet<String> names = new TreeSet<>();
 
         for (Path jar : gameJars) {
@@ -260,21 +292,79 @@ final class NativeCommand {
 
         json.append("  ]");
 
-        if (!definedClasses.isEmpty()) {
-            json.append(",\n  \"reflection\": [\n");
-            i = 0;
+        TreeSet<String> types = new TreeSet<>(definedClasses);
+        types.addAll(byName);
+        types.removeAll(constructed);
+        List<String> reflection = new ArrayList<>();
+        for (String name : constructed) {
+            reflection.add("{\"type\": \"" + name + "\", \"allDeclaredConstructors\": true, \"allPublicConstructors\": true}");
+        }
+        for (String name : types) reflection.add("{\"type\": \"" + name + "\"}");
 
-            for (String name : definedClasses) {
-                json.append("    {\"type\": \"").append(name).append("\"}").append(++i < definedClasses.size() ? ",\n" : "\n");
-            }
-
-            json.append("  ]");
+        if (!reflection.isEmpty()) {
+            json.append(",\n  \"reflection\": [\n    ").append(String.join(",\n    ", reflection)).append("\n  ]");
         }
 
         json.append("\n}\n");
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("reachability-metadata.json"), json, StandardCharsets.UTF_8);
         return gameFiles;
+    }
+
+    /**
+     * The classes in the class path's jars by binary name, to register by name after a training run that stopped at
+     * the title screen. Mods look up the game's classes and their methods reflectively, and an image only answers for
+     * registered classes: Lithium, for one, checks which entity classes override a method, and an unregistered class
+     * seems to override nothing, which Lithium treats as a bug (the world does not load). Registering a class by name
+     * adds its name and its members' signatures to the image, not their code.
+     * <p>Not ICU's ({@value #ICU}), Minecraft's Unicode library: most of it is locale data (holiday tables, calendars)
+     * that the game never uses, and that native-image could not build in when asked for all of it.
+     */
+    static List<String> classNames(String classPath) throws IOException {
+        TreeSet<String> names = new TreeSet<>();
+
+        for (String entry : classPath.split(File.pathSeparator)) {
+            Path jar = Path.of(entry);
+            if (!Files.isRegularFile(jar)) continue;
+
+            try (ZipFile zip = new ZipFile(jar.toFile())) {
+                zip.stream()
+                        .map(ZipEntry::getName)
+                        .filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && !n.startsWith(ICU))
+                        .filter(n -> !n.endsWith("module-info.class") && !n.endsWith("package-info.class"))
+                        .forEach(n -> names.add(n.substring(0, n.length() - ".class".length()).replace('/', '.')));
+            }
+        }
+
+        return new ArrayList<>(names);
+    }
+
+    /**
+     * The class path's mod jars: those with a {@code fabric.mod.json}, except Fabric Loader's own. Their code is
+     * compiled in whole after a training run that stopped at the title screen, since much of it only runs in a world.
+     * Not jars whose path has a comma, which native-image's option would split.
+     */
+    static List<String> modJars(String classPath) throws IOException {
+        List<String> jars = new ArrayList<>();
+
+        for (String entry : classPath.split(File.pathSeparator)) {
+            Path jar = Path.of(entry);
+            if (!Files.isRegularFile(jar)) continue;
+
+            try (ZipFile zip = new ZipFile(jar.toFile())) {
+                if (zip.getEntry("fabric.mod.json") == null) continue;
+                if (zip.getEntry("net/fabricmc/loader/impl/FabricLoaderImpl.class") != null) continue;
+            }
+
+            if (entry.contains(",")) {
+                System.out.println("[prebake] warning: not compiling " + jar.getFileName() + " in whole: its path has a comma");
+                continue;
+            }
+
+            jars.add(entry);
+        }
+
+        return jars;
     }
 
     /**

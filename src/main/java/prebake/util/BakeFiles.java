@@ -27,6 +27,11 @@ public final class BakeFiles {
     public static final String AGENT_CONFIG_DIR = NATIVE_DIR + "/agent-config";
     /** Where {@code PREBAKE_TRACE=1} runs save the classes that mods generate while the game runs. */
     public static final String DEFINED_CLASSES_DIR = NATIVE_DIR + "/defined-classes";
+    /**
+     * Present after a {@code PREBAKE_TRACE=title} run of a client, which stops at the title screen, until a
+     * {@code PREBAKE_TRACE=1} run: {@code prebake native} then adds what the game needs beyond the title screen.
+     */
+    public static final String TITLE_SCREEN_TRAINING = NATIVE_DIR + "/title-screen-training";
     public static final String NATIVE_RUN_SCRIPT = "run-native.sh";
 
     private BakeFiles() {

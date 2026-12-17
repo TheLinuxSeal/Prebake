@@ -1,6 +1,9 @@
 package prebake.agent;
 
+import java.io.IOException;
 import java.lang.instrument.Instrumentation;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
@@ -47,7 +50,16 @@ public final class Agent {
 
         if (NATIVE_TRAINING.equals(arguments)) {
             String bakeDir = System.getProperty("prebake.bakeDir");
-            if (bakeDir != null) TrainingClassRecorder.install(instrumentation, Path.of(bakeDir).resolve(BakeFiles.DEFINED_CLASSES_DIR));
+            boolean titleScreen = !neoForge && Training.active();
+            if (bakeDir != null) {
+                TrainingClassRecorder.install(instrumentation, Path.of(bakeDir).resolve(BakeFiles.DEFINED_CLASSES_DIR));
+                markTitleScreenTraining(Path.of(bakeDir), titleScreen);
+            }
+            if (titleScreen) {
+                Log.init();
+                Training.install(instrumentation, "The game starts hidden for a training run up to the title screen. It "
+                        + "closes when it has loaded; type " + Training.SHOW + " and Enter to see its window.");
+            }
             return;
         }
 
@@ -78,6 +90,28 @@ public final class Agent {
             if (!neoForge) instrumentation.addTransformer(new KnotMainPatcher(instrumentation), false);
         } catch (Throwable t) {
             Log.warn("cannot install the launch hook; " + loader.asUsual(), t);
+        }
+    }
+
+    /**
+     * Marks the native training data as coming from a run that stopped at the title screen
+     * ({@link BakeFiles#TITLE_SCREEN_TRAINING}), or clears the mark for a run in which the player could go further.
+     */
+    static void markTitleScreenTraining(Path bakeDir, boolean titleScreen) {
+        Path mark = bakeDir.resolve(BakeFiles.TITLE_SCREEN_TRAINING);
+
+        try {
+            if (titleScreen) {
+                Files.createDirectories(mark.getParent());
+                Files.writeString(mark, """
+                        A training run (PREBAKE_TRACE=title) stopped at the title screen. prebake native adds what the
+                        game needs beyond it. A PREBAKE_TRACE=1 run removes this file.
+                        """, StandardCharsets.UTF_8);
+            } else {
+                Files.deleteIfExists(mark);
+            }
+        } catch (IOException e) {
+            System.err.println("[prebake] cannot " + (titleScreen ? "write " : "delete ") + mark + ": " + e);
         }
     }
 

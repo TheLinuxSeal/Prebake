@@ -89,7 +89,7 @@ class data archive), `-Dprebake.relaunch=child` (always a child process), `-Dpre
 `<game dir>/.prebake`), `-Dprebake.debug=true` (stack traces with warnings), `-Dprebake.autoStartBaking=true` (the
 window's steps start without waiting for Start), `-Dprebake.native=true` (compile the game to machine code: not
 available at launch yet, so the agent says so and starts the game on the JVM; `prebake native`, below, builds a
-Fabric dedicated server by hand).
+Fabric server or client by hand).
 
 To bake again although nothing in the fingerprint changed, launch once with `--force-rebake` after the agent jar:
 `-javaagent:/path/to/prebake.jar=--force-rebake`. That launch starts with Fabric as usual (the old bake is not used
@@ -609,9 +609,9 @@ run never reached is compiled for size rather than speed.
 
 ### Clients (more experimental)
 
-The Fabric 26.4 test client (eight mods and the bench mod) runs as a native executable: title screen, world, quit.
-It has only run here, headless on Mesa's software renderer with OpenGL, so frame rates on a real GPU, the Vulkan
-backend and other mod sets are untried.
+The Fabric 26.4 test client (eight mods and the bench mod) runs as a native executable: title screen, world, quit,
+headless here on Mesa's software renderer and on a desktop with a GTX 1080 ([results](#on-a-real-gpu)). Other mod
+sets are untried.
 
 ```sh
 # 1. Training run: play the baked client on GraalVM's JDK (join a world, move around, quit). GraalVM's agent
@@ -625,6 +625,25 @@ java -jar build/libs/prebake.jar native --client-dir run/client --graalvm /path/
 # 3. Run (an offline launch, as run-client.sh is; NATIVE_OPTS for -Xmx and the like, default -Xmx4G).
 run/client/prebake/run-native-client.sh
 ```
+
+**Training without playing (more experimental).** With `PREBAKE_TRACE=title` instead of `1`, the training run is the
+start that [automatic mode](#automatic-mode-java-agent) does before a player's first launch: the window stays hidden
+(type `show` and Enter to see it), and the game closes itself once it shows the title screen, about two minutes here.
+That run leaves a mark (`prebake/native/title-screen-training`), and `prebake native` then adds what the game needs
+in a world, which no run has seen:
+
+- **Every class on the class path, registered by name** (50,264 here; not ICU's locale data, which native-image could
+  not build in). Mods look up the game's classes and their methods: Lithium checks which entity classes override a
+  method, and with the game's classes unregistered it found none and stopped the world from loading. A class
+  registered by name adds its name and its members' signatures to the executable, not their code.
+- **The whole code of every mod jar** (`-H:Preserve`; the jars with a `fabric.mod.json`, 61 here with Fabric API's
+  modules), for the mods' code that only runs in a world.
+
+Singleplayer also needs two Netty classes that the integrated server creates by reflection; every client build adds
+them. Here the test client built in 6:38 (40.7 GB of RAM at peak, a 722 MB executable, against 5:43, 27.6 GB and
+550 MB after a training run in a world), and two runs loaded a singleplayer world, ran 35 s and quit cleanly. Only
+that is tested: multiplayer, the Nether and the End, mods' screens and other mod sets are not. A later
+`PREBAKE_TRACE=1` run adds to the training data as usual and removes the mark.
 
 What a client needs beyond a server:
 
@@ -654,6 +673,34 @@ Whether frame rates hold up is the open question: the code is compiled ahead of 
 the Create server took 36% longer per tick natively with G1 and no profile ([above](#oracle-graalvm-g1-and-profile-guided-optimization)).
 The builds took 3–6 minutes and 20–28 GB of RAM at peak here (with `--native-image-arg -J-Xmx40g`); the executable
 is 178 MB from Community Edition and 550 MB from Oracle GraalVM.
+
+#### On a real GPU
+
+The same client on the second machine of the [client measurements](#client) (i9-9820X, GTX 1080, NixOS): render
+and simulation distance 12, a 1887×2118 window, FPS uncapped, VSync off, 4 GB heap. Medians of 3 runs per mode
+from `PREBAKE_BENCH_MODES="baked+aot native" scripts/bench-client.sh`; the JVM ran OpenJDK 25.0.5 with the
+launcher's default options (ZGC), the native client was built with Oracle GraalVM 25.0.3 (G1) from nixpkgs.
+
+| Mode | Title screen | World join | Loading: avg FPS | Loading: p99.5 | Steady: avg FPS | Steady: p50 | Steady: p98 | Steady: p99.5 |
+|---|---|---|---|---|---|---|---|---|
+| Baked + JDK AOT cache | 11.99 s | 4.37 s | 469 | 66 | 692 | 773 | 277 | 202 |
+| Native (G1) | 4.12 s (−66%) | 2.84 s (−35%) | 618 | 163 | 637 | 771 | 284 | 201 |
+
+Startup ranges do not overlap (title screen in 10.8–13.1 s and 3.9–4.2 s, world join in 4.30–4.38 s and
+2.78–3.03 s). While chunks load, the native client is smoother, since the JVM is still compiling its hot code then.
+Once settled, median and slow-frame percentiles are the same and neither mode had a frame over 50 ms, but average
+FPS is 8% lower and varies more between runs (604–725 against 683–714): code compiled ahead of time without a
+profile. Profile-guided optimization, as on the server, is untried for clients.
+
+On NixOS, with GraalVM from nixpkgs (`graalvmPackages.graalvm-oracle`, unfree, or `graalvm-ce`), two things were
+needed:
+
+- `libstdc++.so.6` on `LD_LIBRARY_PATH` (`stdenv.cc.cc.lib`) for the training run and the executable: LWJGL's
+  OpenAL library needs it, and Oracle GraalVM's JVM does not load it the way nixpkgs' OpenJDK does.
+- For G1, a copy of nixpkgs' `native-image` wrapper without its `-H:CLibraryPath` entry for glibc's static
+  libraries, passed as `--graalvm`. G1's C++ code uses libm, native-image then links glibc's static `libm.a`
+  into the dynamically linked executable, and the link fails (`undefined reference to _dl_x86_cpu_features`).
+  Builds with the Serial GC are not affected.
 
 The executable holds Minecraft's and the mods' code: like the baked output, it is for your own use only.
 
@@ -695,7 +742,8 @@ The executable holds Minecraft's and the mods' code: like the baked output, it i
    (`-Dmixin.debug.export=true`).
 2. The agent on Windows and macOS, and in Prism Launcher, the Minecraft Launcher and the Modrinth App.
 3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and profiles from real play
-   rather than a benchmark; for clients, frame rates on a real GPU, the Vulkan backend and more mods.
+   rather than a benchmark; for clients, profile-guided optimization, more mods, and title-screen training tested
+   in real play (multiplayer, other dimensions), which could let automatic mode build a native client by itself.
 4. NeoForge: more packs, a client on real hardware, and ideally an upstream hook in FancyModLoader instead of the
    agent's patches.
 

@@ -72,10 +72,15 @@ public final class Training {
 
     /** In premain: hides the game's window, and closes the game once it has loaded. */
     public static void install(Instrumentation instrumentation) {
+        install(instrumentation, "The game starts hidden, so the JVM can save the class data archive. It closes when it has loaded.");
+    }
+
+    /** As {@link #install(Instrumentation)}, saying why with {@code message}. */
+    public static void install(Instrumentation instrumentation, String message) {
         instrumentation.addTransformer(new TrainingPatcher(), false);
         daemon("prebake training control", Training::readControl);
         daemon("prebake training watch", Training::watch);
-        Log.info("The game starts hidden, so the JVM can save the class data archive. It closes when it has loaded.");
+        Log.info(message);
     }
 
     static void classDefined() {

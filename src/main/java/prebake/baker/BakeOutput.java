@@ -25,6 +25,7 @@ import java.util.jar.JarOutputStream;
 import java.util.jar.Manifest;
 import java.util.zip.ZipEntry;
 
+import prebake.agent.Training;
 import prebake.runtime.BakeManifest;
 import prebake.runtime.ClassPathSubstitutes;
 import prebake.runtime.MixinPlugins;
@@ -196,7 +197,13 @@ final class BakeOutput {
         lines.add("#                                         training run for prebake native: GraalVM's tracing agent");
         lines.add("#                                         records reflection, resource and JNI use (merged per run),");
         lines.add("#                                         and Prebake the classes that mods generate" + (in.client() ? " (experimental" : ""));
-        if (in.client()) lines.add("#                                         for clients)");
+        if (in.client()) {
+            lines.add("#                                         for clients)");
+            lines.add("#   PREBAKE_TRACE=title JAVA=<graalvm>/bin/java ./" + runScript);
+            lines.add("#                                         the same up to the title screen (more experimental): the");
+            lines.add("#                                         game starts hidden and closes itself, and prebake native");
+            lines.add("#                                         adds what a world needs (type show and Enter to see it)");
+        }
 
         lines.add("#   JAVA=/path/to/java JAVA_OPTS=\"-Xmx4G\" ./" + runScript);
         if (!in.defaultJavaOpts().isEmpty()) {
@@ -226,7 +233,7 @@ final class BakeOutput {
         lines.add("aot_mode=${PREBAKE_AOT:-auto}");
 
         lines.add("# Tracing runs for prebake native need not record a cache, and may use another JDK.");
-        lines.add("[ \"${PREBAKE_TRACE:-0}\" != 1 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
+        lines.add("[ \"${PREBAKE_TRACE:-0}\" = 0 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
 
         lines.add("aot_key() { # what a recorded cache depends on besides the bake: the JDK and the JVM options");
         lines.add("  local real");
@@ -250,10 +257,23 @@ final class BakeOutput {
         lines.add("esac");
         lines.add("");
 
-        lines.add("if [ \"${PREBAKE_TRACE:-0}\" = 1 ]; then");
-        lines.add("  aot_args+=(\"-agentlib:native-image-agent=config-merge-dir=$bake_dir/" + BakeFiles.AGENT_CONFIG_DIR + "\"");
-        lines.add("    " + shellQuote("-javaagent:" + in.toolJar() + "=native-training") + ")");
-        lines.add("fi");
+        lines.add("case ${PREBAKE_TRACE:-0} in");
+        lines.add("  0) ;;");
+        lines.add("  " + (in.client() ? "1|title" : "1") + ") aot_args+=(\"-agentlib:native-image-agent=config-merge-dir=$bake_dir/"
+                + BakeFiles.AGENT_CONFIG_DIR + "\"");
+        lines.add("    " + shellQuote("-javaagent:" + in.toolJar() + "=native-training") + ") ;;");
+        lines.add("  *) echo \"PREBAKE_TRACE must be " + (in.client() ? "0, 1 or title" : "0 or 1") + "\" >&2; exit 2 ;;");
+        lines.add("esac");
+
+        if (in.client()) {
+            lines.add("if [ \"${PREBAKE_TRACE:-0}\" = title ]; then");
+            lines.add("  # Prebake's hidden start, as before a player's first launch: the game closes itself once it shows the title");
+            lines.add("  # screen. OpenAL plays to no device, so the title music does not play from nowhere.");
+            lines.add("  aot_args+=(-D" + Training.PROPERTY + "=true)");
+            lines.add("  export ALSOFT_DRIVERS=null");
+            lines.add("fi");
+        }
+
         lines.add("");
 
         if (!in.client()) {

@@ -17,6 +17,7 @@ import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import prebake.util.BakeFiles;
 import prebake.util.EncodedArgs;
 
 class AgentPartsTest {
@@ -400,5 +401,20 @@ class AgentPartsTest {
         Map<String, String> properties = new TreeMap<>(Map.of("fabric.addMods", dir.resolve("extra").toString()));
         return new LaunchInputs(Loader.FABRIC, "client", agentJar, Path.of("/jdk/bin/java"), "/jdk", "25+1", dir, dir, dir.resolve("mods"),
                 List.of(agentJar.toString()), List.of(), new TreeMap<>(properties), "net.fabricmc.loader.impl.launch.knot.Knot", jvmArgs, gameArgs);
+    }
+
+    @Test
+    void aTitleScreenTrainingRunIsMarkedUntilAFullOne() throws IOException {
+        Path mark = dir.resolve(BakeFiles.TITLE_SCREEN_TRAINING);
+
+        Agent.markTitleScreenTraining(dir, true);
+        assertTrue(Files.readString(mark).contains("PREBAKE_TRACE=title"));
+        Agent.markTitleScreenTraining(dir, true);
+        assertTrue(Files.isRegularFile(mark));
+
+        Agent.markTitleScreenTraining(dir, false);
+        assertFalse(Files.exists(mark));
+        Agent.markTitleScreenTraining(dir, false);
+        assertFalse(Files.exists(mark));
     }
 }

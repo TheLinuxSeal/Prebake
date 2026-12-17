@@ -64,7 +64,7 @@ class NativeCommandTest {
                 .contains(DefinedClasses.indexLine("prebake.runtime.DefinedClasses", bytes)));
 
         Path config = temp.resolve("config");
-        NativeCommand.writeImageConfig(config, List.of(), names);
+        NativeCommand.writeImageConfig(config, List.of(), names, List.of(), List.of());
         String json = Files.readString(config.resolve("reachability-metadata.json"), StandardCharsets.UTF_8);
         assertTrue(json.contains("{\"glob\": \"" + DefinedClasses.INDEX + "\"}"), json);
         assertTrue(json.contains("\"reflection\": [\n    {\"type\": \"prebake.runtime.DefinedClasses\"}\n  ]"), json);
@@ -76,9 +76,62 @@ class NativeCommandTest {
         assertEquals(List.of(), NativeCommand.writeDefinedClasses(temp.resolve("none"), temp.resolve("image")));
         assertFalse(Files.exists(temp.resolve("image")));
 
-        NativeCommand.writeImageConfig(temp, List.of(), List.of());
+        NativeCommand.writeImageConfig(temp, List.of(), List.of(), List.of(), List.of());
         String json = Files.readString(temp.resolve("reachability-metadata.json"), StandardCharsets.UTF_8);
         assertFalse(json.contains("reflection"), json);
         assertFalse(json.contains(DefinedClasses.INDEX), json);
+    }
+
+    @Test
+    void registersConstructedAndNamedClasses() throws IOException {
+        NativeCommand.writeImageConfig(temp, List.of(), List.of("gen.Made"), NativeCommand.CLIENT_CONSTRUCTED,
+                List.of("b.Second", "a.First", "io.netty.channel.local.LocalChannel"));
+        String json = Files.readString(temp.resolve("reachability-metadata.json"), StandardCharsets.UTF_8);
+
+        assertTrue(json.contains("""
+                  "reflection": [
+                    {"type": "io.netty.channel.local.LocalServerChannel", "allDeclaredConstructors": true, "allPublicConstructors": true},
+                    {"type": "io.netty.channel.local.LocalChannel", "allDeclaredConstructors": true, "allPublicConstructors": true},
+                    {"type": "a.First"},
+                    {"type": "b.Second"},
+                    {"type": "gen.Made"}
+                  ]
+                }"""), json);
+    }
+
+    @Test
+    void namesTheClassesOfTheClassPathsJars() throws IOException {
+        Path jar = jar("lib.jar", "a/B.class", "a/B$Inner.class", "a/package-info.class", "module-info.class",
+                "META-INF/versions/22/a/C.class", "com/ibm/icu/util/Holiday.class", "a/data.txt");
+        Path other = jar("other.jar", "c/D.class");
+
+        assertEquals(List.of("a.B", "a.B$Inner", "c.D"),
+                NativeCommand.classNames(jar + java.io.File.pathSeparator + temp.resolve("missing.jar")
+                        + java.io.File.pathSeparator + temp + java.io.File.pathSeparator + other));
+    }
+
+    @Test
+    void findsModJarsButNotTheLoader() throws IOException {
+        Path mod = jar("mod.jar", "fabric.mod.json", "m/Mod.class");
+        Path loader = jar("fabric-loader.jar", "fabric.mod.json", "net/fabricmc/loader/impl/FabricLoaderImpl.class");
+        Path library = jar("library.jar", "l/Lib.class");
+        Path comma = jar("a,b.jar", "fabric.mod.json");
+        String classPath = String.join(java.io.File.pathSeparator, mod.toString(), loader.toString(), library.toString(),
+                comma.toString(), temp.toString());
+
+        assertEquals(List.of(mod.toString()), NativeCommand.modJars(classPath));
+    }
+
+    private Path jar(String name, String... entries) throws IOException {
+        Path jar = temp.resolve(name);
+
+        try (ZipOutputStream out = new ZipOutputStream(Files.newOutputStream(jar))) {
+            for (String entry : entries) {
+                out.putNextEntry(new ZipEntry(entry));
+                out.closeEntry();
+            }
+        }
+
+        return jar;
     }
 }

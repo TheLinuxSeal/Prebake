@@ -55,7 +55,9 @@ public final class Main {
                   native  Compile a baked server (experimental) or client (more experimental) into a
                           native executable with GraalVM native-image. Needs a training run first:
                             PREBAKE_TRACE=1 JAVA=<graalvm>/bin/java <bake dir>/run-server.sh
-                          (run-client.sh for a client).
+                          (run-client.sh for a client). For a client, PREBAKE_TRACE=title instead
+                          starts it hidden and closes it at the title screen; the build then
+                          registers every class by name and compiles the mods' jars whole.
 
                 bake options:
                   --server-dir DIR   Fabric server install (made by the Fabric installer's 'server'
