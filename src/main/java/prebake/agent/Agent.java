@@ -1,11 +1,13 @@
 package prebake.agent;
 
 import java.lang.instrument.Instrumentation;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 import prebake.baker.DefinedClassRecorder;
 import prebake.neoforge.NeoForgeAgent;
+import prebake.util.BakeFiles;
 
 /**
  * The Java agent in prebake.jar ({@code Premain-Class}).
@@ -27,6 +29,8 @@ public final class Agent {
     static final String BAKE_ARGUMENT = "bake";
     /** Fabric: the baked game's hidden start ({@link Training}); NeoForge's has {@code -Dprebake.training=true}. */
     static final String TRAINING = "training";
+    /** Training runs for native executables ({@code PREBAKE_TRACE=1}): {@link TrainingClassRecorder}. */
+    static final String NATIVE_TRAINING = "native-training";
     static final String FORCE_REBAKE = "--force-rebake";
 
     private Agent() {
@@ -38,6 +42,12 @@ public final class Agent {
 
         if (!neoForge && BAKE_ARGUMENT.equals(arguments)) {
             DefinedClassRecorder.install(instrumentation);
+            return;
+        }
+
+        if (NATIVE_TRAINING.equals(arguments)) {
+            String bakeDir = System.getProperty("prebake.bakeDir");
+            if (bakeDir != null) TrainingClassRecorder.install(instrumentation, Path.of(bakeDir).resolve(BakeFiles.DEFINED_CLASSES_DIR));
             return;
         }
 

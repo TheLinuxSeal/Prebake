@@ -10,8 +10,9 @@
 # e.g. --width 1920 --height 1080 (the default window is 854x480).
 #
 # Environment: PREBAKE_BENCH_SETTLE and PREBAKE_BENCH_MEASURE (seconds after joining, default 20 and 40),
-# PREBAKE_BENCH_MODES (default "knot baked baked+aot"), PREBAKE_BENCH_TIMEOUT (seconds per run, default 900),
-# JAVA_OPTS (replaces the launcher's default JVM options in every mode).
+# PREBAKE_BENCH_MODES (default "knot baked baked+aot"; also "native", the executable from prebake native --client-dir),
+# PREBAKE_BENCH_TIMEOUT (seconds per run, default 900), JAVA_OPTS (replaces the launcher's default JVM options in the
+# JVM modes; the native mode takes NATIVE_OPTS, default -Xmx4G).
 set -euo pipefail
 
 modes=${PREBAKE_BENCH_MODES:-knot baked baked+aot}
@@ -78,8 +79,12 @@ compgen -G "$dir/mods/prebake-bench*.jar" >/dev/null \
 [ -f "$dir/saves/$world/level.dat" ] \
   || { echo "no world folder '$world' in $dir/saves (use the folder name, not the name shown in game)" >&2; exit 1; }
 for mode in $modes; do
-  case $mode in knot|baked|baked+aot) ;; *) echo "unknown mode $mode (knot, baked, baked+aot)" >&2; exit 2 ;; esac
+  case $mode in knot|baked|baked+aot|native) ;; *) echo "unknown mode $mode (knot, baked, baked+aot, native)" >&2; exit 2 ;; esac
 done
+if [[ " $modes " == *" native "* ]] && [ ! -x "$dir/prebake/run-native-client.sh" ]; then
+  echo "no native client in $dir/prebake: run prebake native --client-dir $1 first (after a PREBAKE_TRACE=1 training run)" >&2
+  exit 1
+fi
 
 out=$dir/prebake-bench/$(date -u +%Y%m%d-%H%M%S)
 mkdir -p "$out/logs"
@@ -91,6 +96,7 @@ run() {
   local label=$1 log=$out/logs/$2.log script=$dir/prebake/run-client.sh
   shift 2
   [ "$label" = knot ] && script=$dir/prebake/run-client-knot.sh
+  [ "$label" = native ] && script=$dir/prebake/run-native-client.sh
   local start=$SECONDS status=0
   env PREBAKE_BENCH_LABEL="$label" "$@" timeout "${PREBAKE_BENCH_TIMEOUT:-900}" "$script" ${game_args[@]+"${game_args[@]}"} >"$log" 2>&1 || status=$?
   local line
@@ -123,6 +129,7 @@ for (( round = 1; round <= runs; round++ )); do
       knot) run knot "knot-$round" || true ;;
       baked) run baked "baked-$round" PREBAKE_AOT=off || true ;;
       baked+aot) run baked+aot "baked+aot-$round" PREBAKE_AOT=use || true ;;
+      native) run native "native-$round" || true ;;
     esac
   done
 done

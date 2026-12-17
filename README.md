@@ -308,6 +308,9 @@ scripts/bench-client.sh --summary run/client/prebake-bench/<time>   # the table 
 The same with the Create Fly pack: `PREBAKE_TEST_MODS="$(grep -v '^#' scripts/packs/create-fly.txt)"
 scripts/setup-test-client.sh run/client-create 26.3`, then the steps above with `run/client-create`.
 
+`PREBAKE_BENCH_MODES` picks the modes, e.g. `PREBAKE_BENCH_MODES="baked+aot native"` to compare with a
+[native client](#clients-more-experimental) (`NATIVE_OPTS` instead of `JAVA_OPTS` for that one).
+
 The mod compiles against the game jar in the client install (26.x is not obfuscated, so it needs no Loom or
 remapping), with a Java 25 compiler that Gradle finds as a toolchain. Leave the computer alone while it runs:
 every run opens a window.
@@ -433,6 +436,11 @@ Again no overlap in startup (title screen in 31.1–36.7 s, 27.3–29.6 s and 23
 saves about as many seconds as with the eight test mods (3.6 s to the title screen, against 4.2 s), a smaller share
 of a longer startup. The AOT cache saves more (8.8 s, against 6.5 s), probably because the pack has more classes to
 load and link (57,699 in the bake, against 51,307).
+
+**A bigger Fabric pack, timed by hand**: 84 quality-of-life and optimization mods on Minecraft 26.3 (among them
+Sodium, Sodium Extra, Iris, Lithium, Voxy, Bobby, Litematica, Tweakeroo, MiniHUD, Carpet, ViaFabricPlus, Journeymap,
+Jade, Polymer and Fabric Language Kotlin), on a desktop with a GPU. With Prebake (no native executable) it loaded in
+about 20 s, as usual in about 32 s. One run each, stopwatch timing that may have started a few seconds late.
 
 ### Automatic mode
 
@@ -569,8 +577,8 @@ What it takes, beyond the tracing agent's metadata (`prebake.nativeimage`, `preb
 
 Limits: Community Edition has only the Serial GC; anything a training run did not exercise (reflection, resources,
 a mod's custom entrypoint written as a method reference) fails at run time, so train with real play; mods that
-generate classes at run time beyond the two cases above will not work; every mod change needs a new bake,
-training run and build.
+generate classes at run time are only covered when training saw the same classes (see [Clients](#clients-more-experimental)),
+and hidden classes not at all; every mod change needs a new bake, training run and build.
 
 ### Oracle GraalVM: G1 and profile-guided optimization
 
@@ -599,14 +607,64 @@ java -jar prebake.jar native --server-dir S --graalvm $G $(arg --gc=G1 -march=na
 on the 18-core machine; the executable is 270 MB with a profile and 625 MB without, probably because with a profile, code the training
 run never reached is compiled for size rather than speed.
 
+### Clients (more experimental)
+
+The Fabric 26.4 test client (eight mods and the bench mod) runs as a native executable: title screen, world, quit.
+It has only run here, headless on Mesa's software renderer with OpenGL, so frame rates on a real GPU, the Vulkan
+backend and other mod sets are untried.
+
+```sh
+# 1. Training run: play the baked client on GraalVM's JDK (join a world, move around, quit). GraalVM's agent
+#    records reflection, resources and JNI; Prebake records the classes that mods generate (see below).
+PREBAKE_TRACE=1 JAVA=/path/to/graalvm/bin/java run/client/prebake/run-client.sh
+
+# 2. Build, with G1 (Oracle GraalVM; see below). Writes prebake/native/client and prebake/run-native-client.sh.
+java -jar build/libs/prebake.jar native --client-dir run/client --graalvm /path/to/oracle-graalvm \
+  --native-image-arg --gc=G1
+
+# 3. Run (an offline launch, as run-client.sh is; NATIVE_OPTS for -Xmx and the like, default -Xmx4G).
+run/client/prebake/run-native-client.sh
+```
+
+What a client needs beyond a server:
+
+- **LWJGL's JNI bindings.** On Java 22 and later, LWJGL 3.4 calls native code through Foreign Function bindings
+  that it generates as hidden classes at run time. The image is built from a copy of LWJGL's jar without those
+  Java 22+ classes, so LWJGL uses its JNI implementation, which it supports in native images.
+- **Classes that mods generate.** Sodium generates a vertex serializer class for each pair of vertex formats it
+  converts between and defines it with `Lookup.defineClass`. GraalVM's tracing agent leaves out classes defined by
+  the application class loader, so training runs add a recorder of Prebake's own (`-javaagent:prebake.jar=native-training`)
+  that saves them to `prebake/native/defined-classes`; the build compiles them in with their SHA-256 hashes, and in
+  the executable `Lookup.defineClass` returns the compiled class when the bytes match. Other bytes fail with an
+  error that asks for another training run.
+- **Foreign Function API** (`-H:+ForeignAPISupport`) for OSHI, which Minecraft's system report uses.
+
+On this machine (3 runs each, the bench mod's world, 854×480):
+
+| Launch | Title screen | World join |
+|---|---|---|
+| Baked on the JVM, JDK AOT cache (OpenJDK 25.0.5, ZGC) | 8.56–8.73 s | 5.69–5.74 s |
+| Native, GraalVM Community 25.6.5.1 (Serial GC) | 5.58–5.71 s | 5.09–5.34 s |
+| Native, Oracle GraalVM 25.0.4 (G1) | 3.98–4.07 s | 3.04–3.10 s |
+
+**Use G1 for a client.** With Community Edition's Serial GC the game froze for about half a second in every run,
+10–20 s after joining (a full collection, 478–507 ms), besides 40–55 ms young collections every 1.6 s or so; a 1 GB
+young generation made those rarer but 270–400 ms long. With G1 there was no collection in the 20 s in the world.
+Whether frame rates hold up is the open question: the code is compiled ahead of time without the JIT's profile, and
+the Create server took 36% longer per tick natively with G1 and no profile ([above](#oracle-graalvm-g1-and-profile-guided-optimization)).
+The builds took 3–6 minutes and 20–28 GB of RAM at peak here (with `--native-image-arg -J-Xmx40g`); the executable
+is 178 MB from Community Edition and 550 MB from Oracle GraalVM.
+
+The executable holds Minecraft's and the mods' code: like the baked output, it is for your own use only.
+
 ## Known gaps
 
 - **The agent has only run on Linux** (see [Automatic mode](#automatic-mode-java-agent)).
 - **NeoForge: one pack, NeoForge 21.1.268, and the client only on a headless display** (see
   [NeoForge](#neoforge-experimental)). The console prints a few lines from Mixin config plugins in Minecraft's
   shorter format instead of NeoForge's; the log files are the same.
-- **Clients have been tried with two mod sets** (the eight test mods on 26.4, the Create Fly pack on 26.3), on one
-  machine.
+- **Fabric clients have been benchmarked with two mod sets** (the eight test mods on 26.4, the Create Fly pack on
+  26.3), on one machine, and timed by hand with a third (84 quality-of-life and optimization mods on 26.3).
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
   (`setAllowedPrefixes` / `setValidParentClassPath` are no-ops); other-side classes are not blocked at load time
   (Knot throws for them); a game class duplicated in a loader library resolves to whichever comes first.
@@ -637,7 +695,7 @@ run never reached is compiled for size rather than speed.
    (`-Dmixin.debug.export=true`).
 2. The agent on Windows and macOS, and in Prism Launcher, the Minecraft Launcher and the Modrinth App.
 3. GraalVM `native-image`: coverage beyond scripted training runs (player connections), and profiles from real play
-   rather than a benchmark.
+   rather than a benchmark; for clients, frame rates on a real GPU, the Vulkan backend and more mods.
 4. NeoForge: more packs, a client on real hardware, and ideally an upstream hook in FancyModLoader instead of the
    agent's patches.
 

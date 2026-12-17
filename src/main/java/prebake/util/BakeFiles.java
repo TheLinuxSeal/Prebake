@@ -25,6 +25,8 @@ public final class BakeFiles {
     public static final String NATIVE_DIR = "native";
     /** Where {@code PREBAKE_TRACE=1} runs merge the native-image agent's findings. */
     public static final String AGENT_CONFIG_DIR = NATIVE_DIR + "/agent-config";
+    /** Where {@code PREBAKE_TRACE=1} runs save the classes that mods generate while the game runs. */
+    public static final String DEFINED_CLASSES_DIR = NATIVE_DIR + "/defined-classes";
     public static final String NATIVE_RUN_SCRIPT = "run-native.sh";
 
     private BakeFiles() {

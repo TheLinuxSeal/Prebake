@@ -1,6 +1,7 @@
 package prebake.cli;
 
 import prebake.runtime.BakeManifest;
+import prebake.runtime.DefinedClasses;
 import prebake.runtime.ClassPathSubstitutes;
 import prebake.runtime.RuntimeClassPath;
 import prebake.util.ArgFiles;
@@ -29,28 +30,40 @@ import java.util.zip.ZipFile;
 import java.util.zip.ZipOutputStream;
 
 /**
- * {@code prebake native}: compiles a baked server into a native executable with GraalVM native-image.
+ * {@code prebake native}: compiles a baked server, or (experimentally) a baked client, into a native executable with
+ * GraalVM native-image.
  *
  * <p>Baking is what makes this possible: native-image needs every class up front and cannot follow a custom class
  * loader such as Knot, while a baked server is plain classes on a flat class path. What native-image cannot see
  * statically (reflection, resources, JNI, proxies) comes from training runs of the baked server under GraalVM's
  * tracing agent ({@code PREBAKE_TRACE=1 run-server.sh}).
  *
- * <p>Writes {@code native/server} and {@code run-native.sh} in the bake directory.
+ * <p>Writes {@code native/server} and {@code run-native.sh} in the bake directory, or for a client {@code native/client}
+ * and {@code run-native-client.sh}.
  */
 final class NativeCommand {
     static final String MAIN_CLASS = "prebake.runtime.BakedServerMain";
+    static final String CLIENT_MAIN_CLASS = "prebake.runtime.BakedClientMain";
     static final String EXECUTABLE = "server";
+    static final String CLIENT_EXECUTABLE = "client";
+    static final String CLIENT_RUN_SCRIPT = "run-native-client.sh";
     static final String PREBAKE_CONFIG_DIR = "prebake-config";
     static final String IMAGE_CLASSPATH_DIR = "image-classpath";
+    static final String DEFINED_CLASSES = "defined-classes";
     /** Class file major version of Java 5, the first with package-info classes. */
     private static final int JAVA_5 = 49;
+    /** The Java version whose Foreign Function and Memory API LWJGL's multi-release jar uses. */
+    private static final int FOREIGN_API = 22;
+    private static final String VERSIONS = "META-INF/versions/";
 
     private NativeCommand() {
     }
 
     static int run(List<String> args) throws UsageException, IOException, InterruptedException {
         Path serverDir = null;
+        Path clientDir = null;
+        String version = null;
+        String username = null;
         Path bakeDir = null;
         Path graalvm = null;
         List<String> extraArgs = new ArrayList<>();
@@ -60,6 +73,9 @@ final class NativeCommand {
 
             switch (arg) {
                 case "--server-dir" -> serverDir = Path.of(value(args, ++i, arg));
+                case "--client-dir" -> clientDir = Path.of(value(args, ++i, arg));
+                case "--version" -> version = value(args, ++i, arg);
+                case "--username" -> username = value(args, ++i, arg);
                 case "--bake-dir" -> bakeDir = Path.of(value(args, ++i, arg));
                 case "--graalvm" -> graalvm = Path.of(value(args, ++i, arg));
                 case "--native-image-arg" -> extraArgs.add(value(args, ++i, arg));
@@ -67,7 +83,19 @@ final class NativeCommand {
             }
         }
 
-        if (serverDir == null) throw new UsageException("--server-dir is required");
+        if ((serverDir == null) == (clientDir == null)) throw new UsageException("give one of --server-dir and --client-dir");
+        boolean client = clientDir != null;
+        String side = client ? BakeFiles.CLIENT : BakeFiles.SERVER;
+        // A client's game arguments (user name, version, asset index) come from its launcher profile, as when baking.
+        List<String> gameArgs = List.of("nogui");
+
+        if (client) {
+            ClientInstall install = ClientInstall.open(clientDir.toAbsolutePath().normalize(), version,
+                    username != null ? username : ClientInstall.DEFAULT_USERNAME);
+            gameArgs = install.gameArgs();
+            serverDir = install.gameDir();
+        }
+
         serverDir = serverDir.toAbsolutePath().normalize();
         bakeDir = (bakeDir != null ? bakeDir : serverDir.resolve("prebake")).toAbsolutePath().normalize();
         graalvm = (graalvm != null ? graalvm : defaultGraalvm()).toAbsolutePath().normalize();
@@ -81,23 +109,31 @@ final class NativeCommand {
 
         BakeManifest manifest = BakeManifest.read(bakeDir);
         if (!manifest.complete()) throw new UsageException("the bake in " + bakeDir + " is incomplete (see bake-report.txt)");
-        if (!BakeFiles.SERVER.equals(manifest.side())) {
-            throw new UsageException("the bake in " + bakeDir + " is for the " + manifest.side() + "; native builds support dedicated servers only");
+        if (!side.equals(manifest.side())) {
+            throw new UsageException("the bake in " + bakeDir + " is for the " + manifest.side() + ", not the " + side);
         }
 
-        BakedSetup setup = BakedSetup.read(bakeDir.resolve(BakeFiles.ARGS_FILE));
+        BakedSetup setup = BakedSetup.read(bakeDir.resolve(BakeFiles.argsFile(side)));
         Path nativeDir = bakeDir.resolve(BakeFiles.NATIVE_DIR);
         Path agentConfig = bakeDir.resolve(BakeFiles.AGENT_CONFIG_DIR);
-        checkTrainingConfig(agentConfig, bakeDir, graalvm);
+        checkTrainingConfig(agentConfig, bakeDir, graalvm, side);
+
+        String imageClassPath = imageClassPath(setup.classPath(), nativeDir.resolve(IMAGE_CLASSPATH_DIR));
+        Path definedClassesDir = nativeDir.resolve(IMAGE_CLASSPATH_DIR).resolve(DEFINED_CLASSES);
+        List<String> definedClasses = writeDefinedClasses(bakeDir.resolve(BakeFiles.DEFINED_CLASSES_DIR), definedClassesDir);
+        if (!definedClasses.isEmpty()) {
+            imageClassPath += File.pathSeparator + definedClassesDir;
+            System.out.println("[prebake] " + definedClasses.size() + " classes that mods generated in training runs compiled in");
+        }
 
         Path prebakeConfig = nativeDir.resolve(PREBAKE_CONFIG_DIR);
-        int resources = writeGameResourceConfig(prebakeConfig, setup.gameJars());
+        int resources = writeImageConfig(prebakeConfig, setup.gameJars(), definedClasses);
 
         List<String> imageArgs = new ArrayList<>();
         imageArgs.add("-cp");
-        imageArgs.add(imageClassPath(setup.classPath(), nativeDir.resolve(IMAGE_CLASSPATH_DIR)));
+        imageArgs.add(imageClassPath);
         imageArgs.add("-o");
-        imageArgs.add(nativeDir.resolve(EXECUTABLE).toString());
+        imageArgs.add(nativeDir.resolve(client ? CLIENT_EXECUTABLE : EXECUTABLE).toString());
         // netty-codec-http asks for all of Netty at build time; Netty's static loggers would then capture Log4j
         // loggers, which belong to run time. Minecraft's own use of Netty is all run time anyway.
         imageArgs.add("--initialize-at-run-time=io.netty");
@@ -115,14 +151,17 @@ final class NativeCommand {
         imageArgs.add("-H:+ReportExceptionStackTraces");
         // OSHI (Minecraft's system report) decodes with charsets that are not in an image by default.
         imageArgs.add("-H:+AddAllCharsets");
+        // A client's OSHI (Minecraft's system report) calls native code through the Foreign Function API, which
+        // images only support with this option.
+        if (client) imageArgs.add("-H:+ForeignAPISupport");
         imageArgs.add("-H:-UnlockExperimentalVMOptions");
         imageArgs.addAll(extraArgs);
-        imageArgs.add(MAIN_CLASS);
+        imageArgs.add(client ? CLIENT_MAIN_CLASS : MAIN_CLASS);
 
-        Path argsFile = nativeDir.resolve("native-image.args");
+        Path argsFile = nativeDir.resolve(side + "-native-image.args");
         Files.writeString(argsFile, ArgFiles.format(imageArgs), StandardCharsets.UTF_8);
 
-        System.out.println("[prebake] building a native executable for " + serverDir);
+        System.out.println("[prebake] building a native executable of the " + side + " in " + serverDir);
         System.out.println("[prebake] " + resources + " game data files embedded; native-image arguments: " + argsFile);
 
         Process process = new ProcessBuilder(nativeImage.toString(), "@" + argsFile)
@@ -139,8 +178,8 @@ final class NativeCommand {
             if (Files.exists(file)) Files.copy(file, nativeDir.resolve(name), StandardCopyOption.REPLACE_EXISTING);
         }
 
-        Path runScript = writeRunScript(serverDir, bakeDir, setup);
-        System.out.println("[prebake] done. Start the native server with " + runScript);
+        Path runScript = writeRunScript(serverDir, bakeDir, setup, client, gameArgs);
+        System.out.println("[prebake] done. Start the native " + side + " with " + runScript);
         return 0;
     }
 
@@ -154,7 +193,7 @@ final class NativeCommand {
         throw new UsageException("GraalVM not found: pass --graalvm DIR or set GRAALVM_HOME");
     }
 
-    private static void checkTrainingConfig(Path agentConfig, Path bakeDir, Path graalvm) throws UsageException, IOException {
+    private static void checkTrainingConfig(Path agentConfig, Path bakeDir, Path graalvm, String side) throws UsageException, IOException {
         List<Path> files;
 
         try (Stream<Path> stream = Files.isDirectory(agentConfig) ? Files.list(agentConfig) : Stream.empty()) {
@@ -163,12 +202,12 @@ final class NativeCommand {
 
         if (files.isEmpty()) {
             throw new UsageException("""
-                    no training data in %s. Do a training run of the baked server first:
+                    no training data in %s. Do a training run of the baked %s first:
                       PREBAKE_TRACE=1 JAVA=%s %s
-                    Let it start, use it the way it will be used (join, explore, run your usual commands), then stop it
-                    with 'stop'. GraalVM's agent records the reflection, resource and JNI use that native-image cannot
-                    see on its own; every run adds to it."""
-                    .formatted(agentConfig, graalvm.resolve("bin").resolve("java"), bakeDir.resolve(BakeFiles.RUN_SCRIPT)));
+                    Let it start, use it the way it will be used (join, explore, run your usual commands), then stop it.
+                    GraalVM's agent records the reflection, resource and JNI use that native-image cannot see on its
+                    own, and Prebake the classes that mods generate; every run adds to them."""
+                    .formatted(agentConfig, side, graalvm.resolve("bin").resolve("java"), bakeDir.resolve(BakeFiles.runScript(side))));
         }
 
         FileTime baked = Files.getLastModifiedTime(bakeDir.resolve(BakeManifest.FILE_NAME));
@@ -183,12 +222,19 @@ final class NativeCommand {
     }
 
     /**
-     * Embeds the game jar's data and assets files, by exact name. Minecraft opens its built-in data pack as a file
-     * system rooted at the resource {@code data/.mcassetsroot} and walks it, which the tracing agent does not see
-     * as resource use. Exact names rather than {@code data/**}: a glob would also pull mods' data into the
-     * embedded tree, and the game would load it a second time as part of the vanilla pack.
+     * Prebake's own image configuration, next to the training runs' ({@code reachability-metadata.json}):
+     * <ul>
+     *   <li>The game jar's data and assets files, by exact name. Minecraft opens its built-in data pack as a file
+     *       system rooted at the resource {@code data/.mcassetsroot} and walks it, which the tracing agent does not
+     *       see as resource use. Exact names rather than {@code data/**}: a glob would also pull mods' data into the
+     *       embedded tree, and the game would load it a second time as part of the vanilla pack.</li>
+     *   <li>The classes that mods generated in training runs, for {@link DefinedClasses} to find by name, and their
+     *       index.</li>
+     * </ul>
+     *
+     * @return the number of game files embedded
      */
-    static int writeGameResourceConfig(Path dir, List<Path> gameJars) throws IOException {
+    static int writeImageConfig(Path dir, List<Path> gameJars, List<String> definedClasses) throws IOException {
         TreeSet<String> names = new TreeSet<>();
 
         for (Path jar : gameJars) {
@@ -202,6 +248,9 @@ final class NativeCommand {
             }
         }
 
+        int gameFiles = names.size();
+        if (!definedClasses.isEmpty()) names.add(DefinedClasses.INDEX);
+
         StringBuilder json = new StringBuilder("{\n  \"resources\": [\n");
         int i = 0;
 
@@ -209,17 +258,71 @@ final class NativeCommand {
             json.append("    {\"glob\": \"").append(name).append("\"}").append(++i < names.size() ? ",\n" : "\n");
         }
 
-        json.append("  ]\n}\n");
+        json.append("  ]");
+
+        if (!definedClasses.isEmpty()) {
+            json.append(",\n  \"reflection\": [\n");
+            i = 0;
+
+            for (String name : definedClasses) {
+                json.append("    {\"type\": \"").append(name).append("\"}").append(++i < definedClasses.size() ? ",\n" : "\n");
+            }
+
+            json.append("  ]");
+        }
+
+        json.append("\n}\n");
         Files.createDirectories(dir);
         Files.writeString(dir.resolve("reachability-metadata.json"), json, StandardCharsets.UTF_8);
-        return names.size();
+        return gameFiles;
     }
 
     /**
-     * The class path to build the image from: the baked one, except that jars with pre-Java 5 {@code package-info}
-     * classes (JOML's are compiled for Java 1.2) are replaced by copies without them. native-image defines every
-     * package-info class while scanning the class path, the JVM refuses those, and the build aborts. They only
-     * carry package annotations. The run script keeps the original jars, which is what Fabric Loader sees.
+     * Copies the classes that training runs saw mods generate ({@link BakeFiles#DEFINED_CLASSES_DIR}) to a class
+     * directory for the image, with their index ({@link DefinedClasses#INDEX}).
+     *
+     * @return their binary names
+     */
+    static List<String> writeDefinedClasses(Path recorded, Path target) throws IOException {
+        deleteRecursively(target);
+        if (!Files.isDirectory(recorded)) return List.of();
+
+        List<Path> files;
+        try (Stream<Path> walk = Files.walk(recorded)) {
+            files = walk.filter(f -> f.getFileName().toString().endsWith(".class") && Files.isRegularFile(f)).sorted().toList();
+        }
+
+        List<String> names = new ArrayList<>();
+        StringBuilder index = new StringBuilder("# Classes that mods generated in training runs: binary name, SHA-256 of the bytes\n");
+
+        for (Path file : files) {
+            byte[] bytes = Files.readAllBytes(file);
+            String name = DefinedClasses.binaryName(bytes);
+            Path copy = target.resolve(name.replace('.', '/') + ".class");
+            Files.createDirectories(copy.getParent());
+            Files.write(copy, bytes);
+            names.add(name);
+            index.append(DefinedClasses.indexLine(name, bytes)).append('\n');
+        }
+
+        if (names.isEmpty()) return names;
+        Path indexFile = target.resolve(DefinedClasses.INDEX);
+        Files.createDirectories(indexFile.getParent());
+        Files.writeString(indexFile, index, StandardCharsets.UTF_8);
+        return names;
+    }
+
+    /**
+     * The class path to build the image from: the baked one, except that some jars are replaced by copies without
+     * classes the image cannot use. The run script keeps the original jars, which is what Fabric Loader sees.
+     * <ul>
+     *   <li>Pre-Java 5 {@code package-info} classes (JOML's are compiled for Java 1.2): native-image defines every
+     *       package-info class while scanning the class path, the JVM refuses those, and the build aborts. They only
+     *       carry package annotations.</li>
+     *   <li>LWJGL's Java 22+ variants in its multi-release jar: on those versions LWJGL calls native code through
+     *       bindings that it generates as hidden classes at run time, which an image cannot define. Without them the
+     *       image uses LWJGL's JNI implementation, which LWJGL supports in native images.</li>
+     * </ul>
      */
     static String imageClassPath(String classPath, Path dir) throws IOException {
         deleteRecursively(dir);
@@ -228,7 +331,10 @@ final class NativeCommand {
 
         for (String entry : classPath.split(File.pathSeparator)) {
             Path jar = Path.of(entry);
-            Set<String> drop = Files.isRegularFile(jar) ? oldPackageInfos(jar) : Set.of();
+            Set<String> oldPackageInfos = Files.isRegularFile(jar) ? oldPackageInfos(jar) : Set.of();
+            Set<String> lwjglVariants = Files.isRegularFile(jar) ? lwjglForeignVariants(jar) : Set.of();
+            Set<String> drop = new TreeSet<>(oldPackageInfos);
+            drop.addAll(lwjglVariants);
 
             if (drop.isEmpty()) {
                 entries.add(entry);
@@ -239,8 +345,14 @@ final class NativeCommand {
             Path copy = dir.resolve(++copies + "-" + jar.getFileName());
             copyWithout(jar, copy, drop);
             entries.add(copy.toString());
-            System.out.println("[prebake] " + jar.getFileName() + ": building from a copy without " + drop.size()
-                    + " pre-Java 5 package-info classes, which native-image cannot load");
+            if (!oldPackageInfos.isEmpty()) {
+                System.out.println("[prebake] " + jar.getFileName() + ": building from a copy without " + oldPackageInfos.size()
+                        + " pre-Java 5 package-info classes, which native-image cannot load");
+            }
+            if (!lwjglVariants.isEmpty()) {
+                System.out.println("[prebake] " + jar.getFileName() + ": building from a copy without its " + lwjglVariants.size()
+                        + " Java 22+ classes, so that LWJGL calls native code through JNI rather than generated classes");
+            }
         }
 
         return String.join(File.pathSeparator, entries);
@@ -257,6 +369,31 @@ final class NativeCommand {
                     byte[] header = in.readNBytes(8);
                     int major = header.length == 8 ? ((header[6] & 0xff) << 8) | (header[7] & 0xff) : 0;
                     if (major < JAVA_5) names.add(entry.getName());
+                }
+            }
+        } catch (ZipException e) {
+            return Set.of(); // not a jar
+        }
+
+        return names;
+    }
+
+    /** LWJGL's classes for Java 22 and later in a multi-release jar: {@code META-INF/versions/N/org/lwjgl/...}. */
+    static Set<String> lwjglForeignVariants(Path jar) throws IOException {
+        Set<String> names = new TreeSet<>();
+
+        try (ZipFile zip = new ZipFile(jar.toFile())) {
+            for (ZipEntry entry : Collections.list(zip.entries())) {
+                String name = entry.getName();
+                if (!name.startsWith(VERSIONS) || entry.isDirectory()) continue;
+
+                int slash = name.indexOf('/', VERSIONS.length());
+                if (slash < 0 || !name.startsWith("org/lwjgl/", slash + 1)) continue;
+
+                try {
+                    if (Integer.parseInt(name.substring(VERSIONS.length(), slash)) >= FOREIGN_API) names.add(name);
+                } catch (NumberFormatException e) {
+                    // not a version folder
                 }
             }
         } catch (ZipException e) {
@@ -293,7 +430,8 @@ final class NativeCommand {
         }
     }
 
-    private static Path writeRunScript(Path serverDir, Path bakeDir, BakedSetup setup) throws IOException {
+    private static Path writeRunScript(Path serverDir, Path bakeDir, BakedSetup setup, boolean client, List<String> gameArgs)
+            throws IOException {
         StringBuilder properties = new StringBuilder();
 
         setup.properties().forEach((key, value) -> {
@@ -304,10 +442,10 @@ final class NativeCommand {
 
         String script = """
                 #!/usr/bin/env bash
-                # Generated by prebake native. Starts the native executable built from the baked server.
+                # Generated by prebake native. Starts the native executable built from the baked %7$s.
                 #
-                #   ./%1$s [game args]              start (game args default to "nogui")
-                #   NATIVE_OPTS="-Xmx4G" ./%1$s     runtime options: -Xmx, -Xms, -Xmn, -D... (default: $JAVA_OPTS)
+                #   ./%1$s [game args]              start (game args default to the bake's)
+                #   NATIVE_OPTS="-Xmx4G" ./%1$s     runtime options: -Xmx, -Xms, -Xmn, -D... (default: %9$s)
                 #
                 # The executable contains the classes of the bake it was built from and refuses to start if the
                 # mods changed. Then run prebake bake, a PREBAKE_TRACE=1 training run and prebake native again.
@@ -317,22 +455,27 @@ final class NativeCommand {
                 bake_dir=%2$s
                 cd %3$s
 
-                if [ "$#" -eq 0 ]; then set -- nogui; fi
+                if [ "$#" -eq 0 ]; then set -- %8$s; fi
 
                 # NATIVE_OPTS is split into words on purpose.
                 # shellcheck disable=SC2086
-                exec "$bake_dir/%4$s/%5$s" ${NATIVE_OPTS-${JAVA_OPTS:-}} \\
+                exec "$bake_dir/%4$s/%5$s" ${NATIVE_OPTS-%10$s} \\
                   -Dprebake.bakeDir="$bake_dir/%4$s" \\
                 %6$s  "$@"
                 """.formatted(
-                BakeFiles.NATIVE_RUN_SCRIPT,
+                client ? CLIENT_RUN_SCRIPT : BakeFiles.NATIVE_RUN_SCRIPT,
                 BakeFiles.shellQuote(bakeDir.toString()),
                 BakeFiles.shellQuote(serverDir.toString()),
                 BakeFiles.NATIVE_DIR,
-                EXECUTABLE,
-                properties);
+                client ? CLIENT_EXECUTABLE : EXECUTABLE,
+                properties,
+                client ? "client" : "server",
+                String.join(" ", gameArgs.stream().map(BakeFiles::shellQuote).toList()),
+                // A client's JAVA_OPTS are JVM options (ZGC and the like) that the image does not take.
+                client ? "-Xmx4G" : "$JAVA_OPTS",
+                client ? "-Xmx4G" : "${JAVA_OPTS:-}");
 
-        Path target = bakeDir.resolve(BakeFiles.NATIVE_RUN_SCRIPT);
+        Path target = bakeDir.resolve(client ? CLIENT_RUN_SCRIPT : BakeFiles.NATIVE_RUN_SCRIPT);
         Files.writeString(target, script, StandardCharsets.UTF_8);
         Files.setPosixFilePermissions(target, PosixFilePermissions.fromString("rwxr-xr-x"));
         return target;

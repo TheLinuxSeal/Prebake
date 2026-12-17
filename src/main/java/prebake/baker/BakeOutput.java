@@ -192,11 +192,11 @@ final class BakeOutput {
         lines.add("#                                         after a bake, or after a change of JDK or JAVA_OPTS, records it,");
         lines.add("#                                         written when the game exits; later launches start faster with it.");
 
-        if (!in.client()) {
-            lines.add("#   PREBAKE_TRACE=1 JAVA=<graalvm>/bin/java ./" + runScript);
-            lines.add("#                                         training run for prebake native: GraalVM's tracing agent");
-            lines.add("#                                         records reflection, resource and JNI use (merged per run)");
-        }
+        lines.add("#   PREBAKE_TRACE=1 JAVA=<graalvm>/bin/java ./" + runScript);
+        lines.add("#                                         training run for prebake native: GraalVM's tracing agent");
+        lines.add("#                                         records reflection, resource and JNI use (merged per run),");
+        lines.add("#                                         and Prebake the classes that mods generate" + (in.client() ? " (experimental" : ""));
+        if (in.client()) lines.add("#                                         for clients)");
 
         lines.add("#   JAVA=/path/to/java JAVA_OPTS=\"-Xmx4G\" ./" + runScript);
         if (!in.defaultJavaOpts().isEmpty()) {
@@ -225,10 +225,8 @@ final class BakeOutput {
         lines.add("aot_cache=$bake_dir/" + BakeFiles.aotCache(in.side()));
         lines.add("aot_mode=${PREBAKE_AOT:-auto}");
 
-        if (!in.client()) {
-            lines.add("# Tracing runs for prebake native need not record a cache, and may use another JDK.");
-            lines.add("[ \"${PREBAKE_TRACE:-0}\" != 1 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
-        }
+        lines.add("# Tracing runs for prebake native need not record a cache, and may use another JDK.");
+        lines.add("[ \"${PREBAKE_TRACE:-0}\" != 1 ] || [ \"$aot_mode\" != auto ] || aot_mode=off");
 
         lines.add("aot_key() { # what a recorded cache depends on besides the bake: the JDK and the JVM options");
         lines.add("  local real");
@@ -252,11 +250,13 @@ final class BakeOutput {
         lines.add("esac");
         lines.add("");
 
+        lines.add("if [ \"${PREBAKE_TRACE:-0}\" = 1 ]; then");
+        lines.add("  aot_args+=(\"-agentlib:native-image-agent=config-merge-dir=$bake_dir/" + BakeFiles.AGENT_CONFIG_DIR + "\"");
+        lines.add("    " + shellQuote("-javaagent:" + in.toolJar() + "=native-training") + ")");
+        lines.add("fi");
+        lines.add("");
+
         if (!in.client()) {
-            lines.add("if [ \"${PREBAKE_TRACE:-0}\" = 1 ]; then");
-            lines.add("  aot_args+=(\"-agentlib:native-image-agent=config-merge-dir=$bake_dir/" + BakeFiles.AGENT_CONFIG_DIR + "\")");
-            lines.add("fi");
-            lines.add("");
             lines.add("if [ \"$#\" -eq 0 ]; then set -- " + quoteAll(in.gameArgs()) + "; fi");
             lines.add("");
         }

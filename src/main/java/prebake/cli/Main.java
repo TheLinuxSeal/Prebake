@@ -52,9 +52,10 @@ public final class Main {
                   bake    Apply every class transformation of a Fabric server or client install ahead
                           of time (entrypoint patches, class tweakers, environment stripping and Mixin)
                           and write a launch setup that runs the game without Knot or runtime Mixin.
-                  native  Compile a baked server into a native executable with GraalVM native-image
-                          (experimental). Needs a training run first:
+                  native  Compile a baked server (experimental) or client (more experimental) into a
+                          native executable with GraalVM native-image. Needs a training run first:
                             PREBAKE_TRACE=1 JAVA=<graalvm>/bin/java <bake dir>/run-server.sh
+                          (run-client.sh for a client).
 
                 bake options:
                   --server-dir DIR   Fabric server install (made by the Fabric installer's 'server'
@@ -73,7 +74,9 @@ public final class Main {
                                      is marked incomplete and the baked launcher refuses to start it.
 
                 native options:
-                  --server-dir DIR        The baked server install. Required.
+                  --server-dir DIR        The baked server install. One of the two is required.
+                  --client-dir DIR        The baked client, as for bake (with --version and --username
+                                          if the bake had them). Writes run-native-client.sh.
                   --bake-dir DIR          The bake output. Default: DIR/prebake
                   --graalvm DIR           GraalVM to build with. Default: $GRAALVM_HOME, or the running JDK
                                           if it has native-image.
