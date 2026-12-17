@@ -181,6 +181,10 @@ final class NativeCommand {
         // netty-codec-http asks for all of Netty at build time; Netty's static loggers would then capture Log4j
         // loggers, which belong to run time. Minecraft's own use of Netty is all run time anyway.
         imageArgs.add("--initialize-at-run-time=io.netty");
+        // The JDK's password prompt keeps the console in a static field, and native-image initializes it at build time
+        // when code can reach it (a mod jar compiled whole did): run from a terminal, the build machine's console then
+        // ends up in the image, which native-image refuses. Its own console, at run time.
+        imageArgs.add("--initialize-at-run-time=sun.security.util.Password$ConsoleHolder");
         // Minecraft defines JFR events (and 1.21.x registers one while loading the world); it also has /jfr.
         imageArgs.add("--enable-monitoring=jfr");
         // Images only open file and resource URLs unless told otherwise, and an online server talks to Mojang's
@@ -211,9 +215,11 @@ final class NativeCommand {
         System.out.println("[prebake] building a native executable of the " + side + " in " + serverDir);
         System.out.println("[prebake] " + resources + " game data files embedded; native-image arguments: " + argsFile);
 
+        // No terminal input either: what the build sees of the console should not depend on where it was started.
         Process process = new ProcessBuilder(nativeImage.toString(), "@" + argsFile)
                 .directory(nativeDir.toFile())
                 .inheritIO()
+                .redirectInput(ProcessBuilder.Redirect.from(new File(File.separatorChar == '\\' ? "NUL" : "/dev/null")))
                 .start();
         int status = process.waitFor();
         if (status != 0) return status;
