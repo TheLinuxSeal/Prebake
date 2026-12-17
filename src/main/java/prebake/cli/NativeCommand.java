@@ -9,6 +9,8 @@ import prebake.util.BakeFiles;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.module.ModuleFinder;
+import java.lang.module.ModuleReference;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -19,11 +21,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.UnaryOperator;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipException;
@@ -65,6 +70,13 @@ final class NativeCommand {
             "io.netty.channel.local.LocalChannel");
     /** Not registered by name after a title-screen training run: see {@link #classNames}. */
     private static final String ICU = "com/ibm/icu/";
+    /**
+     * Code that uses these has native-image look up the fields involved while it compiles the code (field updaters,
+     * Unsafe field offsets): see {@link #unbuildable}.
+     */
+    private static final Set<String> FIELD_LOOKUPS = Set.of("java/util/concurrent/atomic/AtomicReferenceFieldUpdater",
+            "java/util/concurrent/atomic/AtomicIntegerFieldUpdater", "java/util/concurrent/atomic/AtomicLongFieldUpdater",
+            "sun/misc/Unsafe", "jdk/internal/misc/Unsafe");
 
     private NativeCommand() {
     }
@@ -132,13 +144,22 @@ final class NativeCommand {
         String imageClassPath = imageClassPath(setup.classPath(), nativeDir.resolve(IMAGE_CLASSPATH_DIR));
         List<String> byName = List.of();
         List<String> modJars = List.of();
+        List<String> leftOut = List.of();
 
         if (titleScreenTraining) {
-            byName = classNames(imageClassPath);
+            ClassPathScan scan = ClassPathScan.of(imageClassPath);
+            Set<String> unbuildable = unbuildable(scan, jdkPackages());
+            byName = classNames(scan, unbuildable);
             modJars = modJars(imageClassPath);
+            leftOut = unbuildable.stream().map(n -> n.replace('/', '.')).sorted().toList();
             System.out.println("[prebake] the training stopped at the title screen (PREBAKE_TRACE=title), so the build adds what"
                     + " a world needs: " + byName.size() + " classes registered by name, for mods that look up the game's"
                     + " classes and methods, and the whole code of " + modJars.size() + " mod jars (-H:Preserve)");
+            if (!leftOut.isEmpty()) {
+                System.out.println("[prebake] left out of both: " + leftOut.size() + " classes that use fields typed with classes"
+                        + " from libraries that are not installed (or use such classes), which native-image cannot compile;"
+                        + " for example " + leftOut.getFirst());
+            }
         }
 
         Path definedClassesDir = nativeDir.resolve(IMAGE_CLASSPATH_DIR).resolve(DEFINED_CLASSES);
@@ -179,6 +200,7 @@ final class NativeCommand {
         if (client) imageArgs.add("-H:+ForeignAPISupport");
         // After a title-screen training run: the mods' code that only runs in a world, which no run has seen.
         for (String jar : modJars) imageArgs.add("-H:Preserve=path=" + jar);
+        if (!leftOut.isEmpty()) imageArgs.add("-H:IgnorePreserveForClasses=" + String.join(",", leftOut));
         imageArgs.add("-H:-UnlockExperimentalVMOptions");
         imageArgs.addAll(extraArgs);
         imageArgs.add(client ? CLIENT_MAIN_CLASS : MAIN_CLASS);
@@ -311,6 +333,43 @@ final class NativeCommand {
         return gameFiles;
     }
 
+    /** The class path's classes: each jar's class files (internal names), and what each class links to. */
+    record ClassPathScan(Map<String, List<String>> classesByJar, Map<String, ClassLinks> links) {
+        static ClassPathScan of(String classPath) throws IOException {
+            Map<String, String> names = new HashMap<>();
+            UnaryOperator<String> intern = name -> names.computeIfAbsent(name, n -> n);
+            Map<String, List<String>> classesByJar = new LinkedHashMap<>();
+            Map<String, ClassLinks> links = new HashMap<>();
+
+            for (String entry : classPath.split(File.pathSeparator)) {
+                Path jar = Path.of(entry);
+                if (!Files.isRegularFile(jar)) continue;
+                List<String> classes = new ArrayList<>();
+
+                try (ZipFile zip = new ZipFile(jar.toFile())) {
+                    for (ZipEntry e : Collections.list(zip.entries())) {
+                        String n = e.getName();
+                        if (!n.endsWith(".class") || n.startsWith("META-INF/")) continue;
+                        if (n.endsWith("module-info.class") || n.endsWith("package-info.class")) continue;
+                        String name = intern.apply(n.substring(0, n.length() - ".class".length()));
+                        classes.add(name);
+                        if (links.containsKey(name)) continue; // the first on the class path wins, as when loading
+
+                        try (InputStream in = zip.getInputStream(e)) {
+                            links.put(name, ClassLinks.read(in.readAllBytes(), intern));
+                        } catch (IOException | RuntimeException unreadable) {
+                            // Not a class file this reader understands: it is left out of the check.
+                        }
+                    }
+                }
+
+                classesByJar.put(entry, classes);
+            }
+
+            return new ClassPathScan(classesByJar, links);
+        }
+    }
+
     /**
      * The classes in the class path's jars by binary name, to register by name after a training run that stopped at
      * the title screen. Mods look up the game's classes and their methods reflectively, and an image only answers for
@@ -318,25 +377,112 @@ final class NativeCommand {
      * seems to override nothing, which Lithium treats as a bug (the world does not load). Registering a class by name
      * adds its name and its members' signatures to the image, not their code.
      * <p>Not ICU's ({@value #ICU}), Minecraft's Unicode library: most of it is locale data (holiday tables, calendars)
-     * that the game never uses, and that native-image could not build in when asked for all of it.
+     * that the game never uses, and that native-image could not build in when asked for all of it. Not
+     * {@code excluded} ({@link #unbuildable}).
      */
-    static List<String> classNames(String classPath) throws IOException {
+    static List<String> classNames(ClassPathScan scan, Set<String> excluded) {
         TreeSet<String> names = new TreeSet<>();
 
-        for (String entry : classPath.split(File.pathSeparator)) {
-            Path jar = Path.of(entry);
-            if (!Files.isRegularFile(jar)) continue;
-
-            try (ZipFile zip = new ZipFile(jar.toFile())) {
-                zip.stream()
-                        .map(ZipEntry::getName)
-                        .filter(n -> n.endsWith(".class") && !n.startsWith("META-INF/") && !n.startsWith(ICU))
-                        .filter(n -> !n.endsWith("module-info.class") && !n.endsWith("package-info.class"))
-                        .forEach(n -> names.add(n.substring(0, n.length() - ".class".length()).replace('/', '.')));
+        for (List<String> classes : scan.classesByJar().values()) {
+            for (String name : classes) {
+                if (!name.startsWith(ICU) && !excluded.contains(name)) names.add(name.replace('/', '.'));
             }
         }
 
         return new ArrayList<>(names);
+    }
+
+    /**
+     * Classes that native-image cannot compile, which a title-screen build therefore neither registers by name nor
+     * compiles whole (internal names). Mods carry code for optional libraries that a pack may not have, which the JVM
+     * never loads; native-image compiles what it is given, and tolerates missing classes, except where it looks up a
+     * class's fields while compiling code that uses a field updater or an Unsafe field offset: the JVM then resolves
+     * the types of all that class's fields, and a missing one fails the build (seen with a scheduler library in a
+     * lighting mod, whose field types come from RxJava). So: the classes that use those ({@link #FIELD_LOOKUPS}) and
+     * name a class with a field whose type is missing or cannot load (its supertypes missing), and every class that
+     * uses one of those, since compiling it reaches the first.
+     *
+     * @param jdkPackages the JDK's packages (internal form), whose classes count as present
+     */
+    static Set<String> unbuildable(ClassPathScan scan, Set<String> jdkPackages) {
+        Map<String, ClassLinks> links = scan.links();
+        Map<String, Boolean> loadable = new HashMap<>();
+        Set<String> unbuildable = new HashSet<>();
+
+        for (ClassLinks c : links.values()) {
+            if (!usesAny(c, FIELD_LOOKUPS)) continue;
+
+            for (String named : c.references()) {
+                ClassLinks target = links.get(named);
+                if (target != null && hasBrokenField(target, links, jdkPackages, loadable)) {
+                    unbuildable.add(c.name());
+                    break;
+                }
+            }
+        }
+
+        // Every class that uses one of them, until none is added.
+        for (boolean added = !unbuildable.isEmpty(); added; ) {
+            added = false;
+
+            for (ClassLinks c : links.values()) {
+                if (unbuildable.contains(c.name())) continue;
+
+                for (String named : c.references()) {
+                    if (unbuildable.contains(named)) {
+                        unbuildable.add(c.name());
+                        added = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        return unbuildable;
+    }
+
+    private static boolean usesAny(ClassLinks c, Set<String> classes) {
+        for (String named : c.references()) if (classes.contains(named)) return true;
+        return false;
+    }
+
+    private static boolean hasBrokenField(ClassLinks c, Map<String, ClassLinks> links, Set<String> jdkPackages,
+            Map<String, Boolean> loadable) {
+        for (String type : c.fieldTypes()) if (!loadable(type, links, jdkPackages, loadable)) return true;
+        return false;
+    }
+
+    /** Whether the class is on the class path or in the JDK, and so are its supertypes. */
+    private static boolean loadable(String name, Map<String, ClassLinks> links, Set<String> jdkPackages,
+            Map<String, Boolean> memo) {
+        Boolean known = memo.get(name);
+        if (known != null) return known;
+        ClassLinks c = links.get(name);
+        int slash = name.lastIndexOf('/');
+        if (c == null) {
+            boolean jdk = jdkPackages.contains(slash < 0 ? "" : name.substring(0, slash));
+            memo.put(name, jdk);
+            return jdk;
+        }
+
+        memo.put(name, true); // a cycle in the supertypes would be a broken class path anyway
+        for (String supertype : c.supertypes()) {
+            if (!loadable(supertype, links, jdkPackages, memo)) {
+                memo.put(name, false);
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** The packages of the JDK running Prebake, in internal form. */
+    static Set<String> jdkPackages() {
+        Set<String> packages = new HashSet<>();
+        for (ModuleReference module : ModuleFinder.ofSystem().findAll()) {
+            for (String p : module.descriptor().packages()) packages.add(p.replace('.', '/'));
+        }
+        return packages;
     }
 
     /**

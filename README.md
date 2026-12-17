@@ -437,7 +437,7 @@ saves about as many seconds as with the eight test mods (3.6 s to the title scre
 of a longer startup. The AOT cache saves more (8.8 s, against 6.5 s), probably because the pack has more classes to
 load and link (57,699 in the bake, against 51,307).
 
-**A bigger Fabric pack, timed by hand**: 84 quality-of-life and optimization mods on Minecraft 26.3 (among them
+**A bigger Fabric pack, timed by hand**: 84 quality-of-life and optimization mods on Minecraft 26.2 (among them
 Sodium, Sodium Extra, Iris, Lithium, Voxy, Bobby, Litematica, Tweakeroo, MiniHUD, Carpet, ViaFabricPlus, Journeymap,
 Jade, Polymer and Fabric Language Kotlin), on a desktop with a GPU. With Prebake (no native executable) it loaded in
 about 20 s, as usual in about 32 s. One run each, stopwatch timing that may have started a few seconds late.
@@ -711,7 +711,7 @@ The executable holds Minecraft's and the mods' code: like the baked output, it i
   [NeoForge](#neoforge-experimental)). The console prints a few lines from Mixin config plugins in Minecraft's
   shorter format instead of NeoForge's; the log files are the same.
 - **Fabric clients have been benchmarked with two mod sets** (the eight test mods on 26.4, the Create Fly pack on
-  26.3), on one machine, and timed by hand with a third (84 quality-of-life and optimization mods on 26.3).
+  26.3), on one machine, and timed by hand with a third (84 quality-of-life and optimization mods on 26.2).
 - **Behaviour differences from Knot**, by design of a flat class path: no class path isolation
   (`setAllowedPrefixes` / `setValidParentClassPath` are no-ops); other-side classes are not blocked at load time
   (Knot throws for them); a game class duplicated in a loader library resolves to whichever comes first.

@@ -105,9 +105,11 @@ class NativeCommandTest {
                 "META-INF/versions/22/a/C.class", "com/ibm/icu/util/Holiday.class", "a/data.txt");
         Path other = jar("other.jar", "c/D.class");
 
-        assertEquals(List.of("a.B", "a.B$Inner", "c.D"),
-                NativeCommand.classNames(jar + java.io.File.pathSeparator + temp.resolve("missing.jar")
-                        + java.io.File.pathSeparator + temp + java.io.File.pathSeparator + other));
+        NativeCommand.ClassPathScan scan = NativeCommand.ClassPathScan.of(jar + java.io.File.pathSeparator
+                + temp.resolve("missing.jar") + java.io.File.pathSeparator + temp + java.io.File.pathSeparator + other);
+
+        assertEquals(List.of("a.B", "a.B$Inner", "c.D"), NativeCommand.classNames(scan, Set.of()));
+        assertEquals(List.of("a.B$Inner", "c.D"), NativeCommand.classNames(scan, Set.of("a/B")));
     }
 
     @Test
