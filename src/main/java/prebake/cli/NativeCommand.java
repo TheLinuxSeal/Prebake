@@ -195,8 +195,9 @@ final class NativeCommand {
         // Images only open file and resource URLs unless told otherwise, and an online server talks to Mojang's
         // services over HTTPS: player authentication, and the keys that check chat signatures. Authlib 10 (Minecraft
         // 26.3) turns the refused URL into an Error that its fetch task does not catch, after which the server
-        // thread waits forever for the services' key set on its first status update.
-        imageArgs.add("--enable-url-protocols=http,https");
+        // thread waits forever for the services' key set on its first status update. Mods also turn the paths of
+        // their own jars into jar: URLs (Polymer, in a static initializer that its registry events need).
+        imageArgs.add("--enable-url-protocols=http,https,jar");
         // Fabric API event invokers without class generation (see prebake.nativeimage).
         imageArgs.add("--features=prebake.nativeimage.PrebakeFeature");
         imageArgs.add("-H:+UnlockExperimentalVMOptions");

@@ -586,10 +586,11 @@ What it takes, beyond the tracing agent's metadata (`prebake.nativeimage`, `preb
   finds no logging backend; it loads services directly instead (newer Log4j does not do this).
 - **JFR**: images are built with `--enable-monitoring=jfr`, because 1.21.x registers a Flight Recorder event
   while loading the world (and Minecraft's `/jfr` needs it anyway).
-- **HTTPS**: images are built with `--enable-url-protocols=http,https`. An image opens only file and resource
-  URLs by default, and an online server needs Mojang's services: player authentication, and the keys that check
-  chat signatures. Without it the 26.3 server hung on its first tick: its authlib turns the refused URL into an
-  `Error` that its fetch task does not catch, and the server thread then waits forever for the key set.
+- **HTTPS and jar URLs**: images are built with `--enable-url-protocols=http,https,jar`. An image opens only file
+  and resource URLs by default, and an online server needs Mojang's services: player authentication, and the keys
+  that check chat signatures. Without it the 26.3 server hung on its first tick: its authlib turns the refused URL
+  into an `Error` that its fetch task does not catch, and the server thread then waits forever for the key set.
+  Mods also make `jar:` URLs of their own jars (Polymer does, while the game registers its content).
 - **Build fixes**: Netty is initialized at run time (one Netty jar asks for all of it at build time, which captures
   Log4j loggers in the image), and JOML is built from a copy without its Java 1.2 `package-info` classes, which
   the JVM refuses to define and which abort the build.
@@ -597,7 +598,9 @@ What it takes, beyond the tracing agent's metadata (`prebake.nativeimage`, `preb
 Limits: Community Edition has only the Serial GC; anything a training run did not exercise (reflection, resources,
 a mod's custom entrypoint written as a method reference) fails at run time, so train with real play; mods that
 generate classes at run time are only covered when training saw the same classes (see [Clients](#clients-more-experimental)),
-and hidden classes not at all; every mod change needs a new bake, training run and build.
+and hidden classes not at all; mods that edit the JVM's own internals cannot run in an image (ViaFabricPlus adds
+enum constants by writing fields of `java.lang.Class`, which an image's classes do not have, and crashes while the
+game starts); every mod change needs a new bake, training run and build.
 
 ### Oracle GraalVM: G1 and profile-guided optimization
 
