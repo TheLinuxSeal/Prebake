@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "prebake-crac-client-proto",
+  "version": "0.0.1",
+  "name": "Prebake CRaC client prototype",
+  "environment": "client",
+  "mixins": ["prebake-crac-client-proto.mixins.json"],
+  "depends": { "fabricloader": ">=0.17.0" }
+}

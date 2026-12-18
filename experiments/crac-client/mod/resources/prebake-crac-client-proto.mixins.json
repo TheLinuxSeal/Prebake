@@ -1,0 +1,31 @@
+{
+  "required": true,
+  "package": "prebake.crac.client.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "ClientMainMixin",
+    "ReloadTimingMixin",
+    "MinecraftTimingMixin",
+    "MinecraftAccess",
+    "MinecraftReloadMixin",
+    "ReloadableResourceManagerAccess",
+    "ReloadableResourceManagerMixin",
+    "TextureManagerAccess",
+    "TextureManagerMixin",
+    "TextureAtlasMixin",
+    "SoundEngineMixin",
+    "SoundAccess",
+    "SoundManagerAccess",
+    "SharedStateAccess",
+    "SharedStateHandoffMixin",
+    "ScreenTimingMixin",
+    "ShaderManagerAccess",
+    "ShaderManagerMixin",
+    "FontManagerAccess",
+    "FontManagerMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  },
+  "plugin": "prebake.crac.client.ReorderPlugin"
+}
