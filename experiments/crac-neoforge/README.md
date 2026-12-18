@@ -15,13 +15,23 @@ once the mods are loaded and before the game window exists.
   `config/fml.toml`), the process is saved there, with no display. log4j's files are closed around it.
 - **Restore.** A restored process creates the window, then runs the first resource reload, with NeoForge's setup
   events, as usual.
+- **OpenGL version.** FML's early window normally tries OpenGL 4.6 down to 3.2 and hands its window to Minecraft. With
+  it off, Minecraft's own window asks for 3.2 core (3.3 in the test pack, where Veil raises it), and NVIDIA's driver
+  gives exactly that; Mesa gives its newest version either way. So the plugin also routes the window class's GLFW hints through the prototype (`WindowHints`,
+  `GlVersion`): after a restore, once the hints are set, the versions FML tries are tried on a hidden window, and the
+  newest that works is asked for. This hook names Minecraft's `Window` class for the mixin, and changes only the method
+  that sets the version hint. Minecraft 26.4 asks SDL instead, which the hook doesn't cover yet.
 
-On a headless machine with software OpenGL, a 94-mod Create Aeronautics client reached the title screen in 14.8 to
+On a headless machine with software OpenGL, before the OpenGL version hook, a 94-mod Create Aeronautics client reached the title screen in 14.8 to
 15.2 s from launch, against 26.1 to 26.3 s baked with Prebake's class data archive. Joining a world took 34.7 to 36.0 s
 against 46.1 s. Errors and warnings in the logs were the same as at a normal start.
 
-`check/` runs the constructor move outside the game. Unchanged, it handled NeoForge 20.4.253, 21.1.268, 21.11.48 and
-26.4.1.0-beta, and the results passed ASM's verifier. Only 21.1 was run.
+On a GTX 1080 (NixOS), also before that hook: 17.4 to 18.1 s restored against 35.6 to 37.4 s baked, but the restored
+game had OpenGL 3.3 instead of 4.6.
+
+`check/` runs the bake-time changes outside the game. Unchanged, the constructor move handled NeoForge 20.4.253,
+21.1.268, 21.11.48 and 26.4.1.0-beta, and the window hint rewrite 20.4 to 21.11; the results passed ASM's verifier.
+Only 21.1 was run.
 
 ## Test on NixOS
 
@@ -40,7 +50,8 @@ and libstdc++).
 2. Record Prebake's class data archive in a first launch.
 3. Take the checkpoint, with FML's early window off and no display.
 4. Alternate `baked+archive` runs with your JDK (`JAVA`, default `java` on `PATH`) and restored `crac` runs. Each
-   run is stopped at the title screen.
+   run is stopped as soon as the title screen opens, at the end of the loading bar. To see the title screen,
+   `PREBAKE_CRAC_LINGER=5` keeps each run open 5 s longer; the times stay the same.
 
 **Cleanup:** the mod and the checkpoint are removed, `config/fml.toml` is put back, and the client is baked again
 without the mod (`PREBAKE_CRAC_KEEP=1` keeps the mod and the checkpoint).

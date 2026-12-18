@@ -13,7 +13,9 @@
 # The script starts itself in experiments/crac-client/shell.nix (the repo's shell.nix plus libstdc++ and Azul Zulu's
 # CRaC JDK). Environment: JAVA (JDK 25 for the bake and the baked runs, default: java on PATH), PREBAKE_JAR (default
 # build/libs/prebake.jar), PREBAKE_CRAC_HEAP (-Xmx, default 6G), PREBAKE_CRAC_TIMEOUT (seconds a run may take to reach
-# the title screen, default 600), PREBAKE_CRAC_KEEP=1 (keep the prototype mod and the checkpoint afterwards).
+# the title screen, default 600), PREBAKE_CRAC_LINGER (seconds each run stays open at the title screen before it is
+# stopped, to look at it; default 0, the times are the same), PREBAKE_CRAC_KEEP=1 (keep the prototype mod and the
+# checkpoint afterwards).
 #
 # Meanwhile it changes <client-dir>: adds mods/prebake-crac-neo.jar and bakes with it into .prebake (replacing the bake
 # there), records Prebake's class data archive, and turns FML's early window off in config/fml.toml for the checkpoint
@@ -30,7 +32,7 @@ if [ -z "${PREBAKE_CRAC_SHELL:-}" ]; then
   exec nix-shell "$repo/experiments/crac-client/shell.nix" --run "$(printf '%q ' "$here/run-test.sh" "$@")"
 fi
 
-[ $# -ge 1 ] || { sed -n '2,21p' "$0" >&2; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,22p' "$0" >&2; exit 2; }
 dir=$(cd "$1" && pwd)
 runs=${2:-3}
 shift $(( $# >= 2 ? 2 : 1 ))
@@ -47,6 +49,8 @@ prebake_jar=${PREBAKE_JAR:-$repo/build/libs/prebake.jar}
 [ -f "$prebake_jar" ] || fail "no $prebake_jar: build it with ./gradlew jar"
 heap=${PREBAKE_CRAC_HEAP:-6G}
 limit=${PREBAKE_CRAC_TIMEOUT:-600}
+linger=${PREBAKE_CRAC_LINGER:-0}
+[[ $linger =~ ^[0-9]+$ ]] || fail "PREBAKE_CRAC_LINGER must be a number of seconds, not $linger"
 mapfile -t versions < <(cd "$dir/versions" 2>/dev/null && ls -d neoforge-21.1.* 2>/dev/null)
 [ ${#versions[@]} -eq 1 ] || fail "expected one NeoForge 21.1 version in $dir/versions (from scripts/setup-neoforge.sh client), found ${#versions[@]}"
 version=${versions[0]}
@@ -121,9 +125,11 @@ class_path=$patched:$(find "$dir/libraries" -name '*.jar' ! -name '*installer*' 
 echo "[crac] baking with it (it moves mod loading in front of the game window)"
 baked_with_mod=1
 bake with-prototype || fail "the bake failed, see $out/logs/bake-with-prototype.log"
-move=$(grep -a -o '\[prebake-crac\] .*' "$out/logs/bake-with-prototype.log" | head -1 || true)
-echo "  ${move:-[prebake-crac] (the plugin printed nothing)}"
-[[ $move == *"constructor left alone"* || -z $move ]] && fail "the prototype could not change Minecraft's constructor"
+# The plugin's notes: the constructor move, and the window's OpenGL version hints.
+notes=$(grep -a -o '\[prebake-crac\] .*' "$out/logs/bake-with-prototype.log" | sort -u || true)
+[ -n "$notes" ] && sed 's/^/  /' <<<"$notes"
+move=$(grep -F 'classes read' <<<"$notes" | head -1 || true)
+[[ -z $move || $move == *"constructor left alone"* ]] && fail "the prototype could not change Minecraft's constructor"
 
 # wait_title <log> <pid>: the wall-clock time of the title screen, empty if the game stopped or took too long.
 wait_title() {
@@ -134,6 +140,7 @@ wait_title() {
 # finish <label> <log> <pid> <launch ms> <title ms or empty>: stops the game, notes the result.
 finish() {
   local label=$1 log=$2 pid=$3 launch=$4 title=$5 status=0 stop
+  [ -n "$title" ] && [ "$linger" -gt 0 ] && sleep "$linger"
   stop=$(date +%s%3N)
   kill -TERM "$pid" 2>/dev/null || true
   wait "$pid" 2>/dev/null || status=$?
@@ -221,7 +228,7 @@ errors() { local n; n=$(grep -a -c '/ERROR\]' "$out/logs/$1.log" 2>/dev/null); e
 {
   echo "NeoForge $neoforge, $(ls "$dir/mods" | grep -c '\.jar$') mod jars (the prototype included), heap $heap, game args: ${game_extra[*]:-none}"
   echo "JDKs: baked runs $("$java" -version 2>&1 | sed -n 2p); CRaC $("$zulu" -version 2>&1 | sed -n 2p)"
-  echo "$move"
+  echo "$notes"
   echo
   echo "title screen, seconds from launch:"
   for mode in baked+archive crac; do

@@ -10,7 +10,10 @@ import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
 import org.spongepowered.asm.service.MixinService;
 
-/** Runs {@link ConstructorMove} on Minecraft once every mixin has been applied to it (at bake time, under Prebake). */
+/**
+ * Runs {@link ConstructorMove} on Minecraft and {@link WindowHints} on its window class once every mixin has been applied
+ * to them (at bake time, under Prebake).
+ */
 public class MovePlugin implements IMixinConfigPlugin {
     private static int lookups, missing;
 
@@ -23,6 +26,10 @@ public class MovePlugin implements IMixinConfigPlugin {
 
     @Override
     public void postApply(String targetClassName, ClassNode targetClass, String mixinClassName, IMixinInfo mixinInfo) {
+        if (mixinClassName.endsWith(".WindowAnchorMixin")) {
+            System.out.println("[prebake-crac] " + WindowHints.apply(targetClass));
+            return;
+        }
         if (!targetClassName.equals("net.minecraft.client.Minecraft")) return;
         long t = System.nanoTime();
         ConstructorMove.Result r = new ConstructorMove(MovePlugin::classNode).apply(targetClass);

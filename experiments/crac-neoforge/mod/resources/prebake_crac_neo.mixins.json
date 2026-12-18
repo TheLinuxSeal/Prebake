@@ -4,6 +4,6 @@
   "package": "prebake.crac.neo.mixin",
   "plugin": "prebake.crac.neo.MovePlugin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["MinecraftAnchorMixin"],
+  "client": ["MinecraftAnchorMixin", "WindowAnchorMixin"],
   "injectors": {"defaultRequire": 1}
 }

@@ -12,8 +12,12 @@ import org.objectweb.asm.tree.MethodNode;
 import org.objectweb.asm.tree.analysis.Analyzer;
 import org.objectweb.asm.tree.analysis.BasicVerifier;
 import prebake.crac.neo.ConstructorMove;
+import prebake.crac.neo.WindowHintsCheck;
 
-/** TestMove <jar>...: runs the move on net/minecraft/client/Minecraft from the first jar that has it, verifies it, prints the calls in order. */
+/**
+ * TestMove <jar>...: runs the move on net/minecraft/client/Minecraft from the first jar that has it, verifies it, prints
+ * the calls in order; then the OpenGL version hint rewrite on the window class, verified.
+ */
 public class TestMove {
     public static void main(String[] args) throws Exception {
         List<ZipFile> jars = new ArrayList<>();
@@ -49,5 +53,15 @@ public class TestMove {
                 }
             }
         }
+        ClassNode window = lookup.apply("com/mojang/blaze3d/platform/Window");
+        if (window == null) {
+            System.out.println("no com/mojang/blaze3d/platform/Window");
+            return;
+        }
+        System.out.println(WindowHintsCheck.apply(window));
+        for (MethodNode m : window.methods) {
+            if (m.instructions.size() > 0) new Analyzer<>(new BasicVerifier()).analyze(window.name, m);
+        }
+        System.out.println("verified " + window.name);
     }
 }
