@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "prebake.crac.neo.mixin",
+  "plugin": "prebake.crac.neo.MovePlugin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["MinecraftAnchorMixin"],
+  "injectors": {"defaultRequire": 1}
+}

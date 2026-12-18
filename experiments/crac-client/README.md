@@ -47,7 +47,8 @@ feature would have to start from a fresh checkpoint when any of these change.
 **Workarounds:**
 - **Network connections:** Mojang's services and mod update checks are closed at the checkpoint (`crac-policies.yaml`).
 - **File channels:** Fabric's zip file systems on mod jars and Minecraft's `downloads/log.json` are closed before
-  the checkpoint and replaced afterwards. This JDK cannot reopen file channels, and the swap needs `--add-opens`.
+  the checkpoint and replaced afterwards, and the swap needs `--add-opens`. This isn't necessary: the JDK keeps open
+  files that the policy file marks `ignore`, as the NeoForge prototype (`../crac-neoforge`) does.
 - **Audio:** the audio device list (which connects to PulseAudio) waits until after the restore.
 - **Texture size:** atlases are set up before the GPU exists, so they assume the largest texture size from the
   last run.

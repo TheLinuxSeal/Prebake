@@ -1,0 +1,29 @@
+# Open files and sockets at the checkpoint (-Djdk.crac.resource-policies).
+# Sockets (Mojang's session server, mods fetching files at startup) are closed; clients open new ones.
+type: socket
+action: close
+---
+# The mod jars, NeoForge's own jars and Prebake's bake stay open: Warp opens them again on restore. A restored game
+# keeps reading them, so they must not change between the checkpoint and a restore.
+type: file
+path: **/*.jar
+action: ignore
+warn: false
+---
+type: file
+path: **/*.zip
+action: ignore
+warn: false
+---
+# Minecraft's log of server resource pack downloads, kept open for writing.
+type: file
+path: **/downloads/log.json
+action: ignore
+warn: false
+---
+# owo-lib lists moddata/ without closing the listing; the two directory handles are never used again. (The JVM's own
+# check of open files needs -XX:CRaCAllowedOpenFilePrefixes for them as well.)
+type: file
+path: **/moddata
+action: ignore
+warn: false

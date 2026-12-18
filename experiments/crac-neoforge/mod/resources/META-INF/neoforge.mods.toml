@@ -1,0 +1,12 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "MIT"
+
+[[mods]]
+modId = "prebake_crac_neo"
+version = "0.0.1"
+displayName = "Prebake CRaC prototype"
+description = "Experiment: moves mod loading in front of the window and takes a CRaC checkpoint there."
+
+[[mixins]]
+config = "prebake_crac_neo.mixins.json"
