@@ -50,7 +50,9 @@ class AgentPartsTest {
         assertEquals(List.of("-Xmx6G", "-Dfoo=bar", "--add-opens=java.base/java.lang=ALL-UNNAMED"),
                 BackgroundBake.bakeJvmArgs(List.of("-javaagent:/x/prebake.jar", "-Xms6G", "-Xmx6G", "-XX:+AlwaysPreTouch",
                         "-agentlib:jdwp=transport=dt_socket", "-XX:SharedArchiveFile=a.jsa", "-Dfoo=bar",
-                        "--add-opens=java.base/java.lang=ALL-UNNAMED")));
+                        "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                        // The player's recording is of the game; the bake must not write over it.
+                        "-XX:StartFlightRecording=filename=startup.jfr,settings=profile")));
     }
 
     @Test

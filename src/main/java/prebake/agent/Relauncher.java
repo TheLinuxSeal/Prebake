@@ -2,6 +2,7 @@ package prebake.agent;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +10,9 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+
+import jdk.jfr.FlightRecorder;
+import jdk.jfr.Recording;
 
 import prebake.neoforge.NeoForgeAgent;
 import prebake.runtime.LiveMixins;
@@ -501,6 +505,28 @@ final class Relauncher {
         }
 
         System.out.flush();
+        dropFlightRecordings();
         System.exit(status);
+    }
+
+    /**
+     * The game JVM has the player's JVM options, so a flight recording the player started records the game there.
+     * This JVM, which only waited for it, has the same recording: written at exit to the same file, it would replace
+     * the game's. Clearing the destination first keeps {@code close} from writing it.
+     */
+    static void dropFlightRecordings() {
+        if (ManagementFactory.getRuntimeMXBean().getInputArguments().stream().noneMatch(arg -> arg.startsWith("-XX:StartFlightRecording"))) {
+            return;
+        }
+
+        try {
+            for (Recording recording : FlightRecorder.getFlightRecorder().getRecordings()) {
+                recording.setDestination(null);
+                recording.setDumpOnExit(false);
+                recording.close();
+            }
+        } catch (IOException | RuntimeException | LinkageError e) {
+            Log.warn("cannot drop the launcher's own flight recording; the game's recording may be overwritten", e);
+        }
     }
 }

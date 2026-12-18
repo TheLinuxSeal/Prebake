@@ -505,6 +505,55 @@ The Connector pack's game then reached its title screen in 31.0–32.2 s ("Game 
 start's archive. Earlier, on Debian's OpenJDK 25 with an archive saved at the end of a session, it took
 29.9–30.1 s; the two JDKs differ, so this is no measure of the archive's coverage.
 
+### Where the time goes (`prebake profile`)
+
+`prebake profile` reads a Java Flight Recorder file of a launch and shows what the game's main thread did over time,
+and the time of each phase of a launch: class loading, Prebake's launcher, the vanilla bootstrap and its block shape
+cache, mods' entrypoints, shaders, textures, models, datapacks, world generation and so on. Record a launch with these
+JVM options (next to `-javaagent:` in the launcher's JVM arguments, or in `JAVA_OPTS` for the run scripts), and quit the
+game once it has done what you measure:
+
+```sh
+-XX:FlightRecorderOptions=stackdepth=256
+-XX:StartFlightRecording=filename=startup.jfr,settings=profile,jdk.CPUTimeSample#enabled=true
+```
+
+The game writes `startup.jfr` in its game directory when it exits. `jdk.CPUTimeSample` (JDK 25 or later, Linux) samples
+every thread by the CPU time it uses, so the report is in milliseconds of CPU; elsewhere leave it out, and the report
+falls back to the JDK's usual samples, which only give shares. With the agent, the recording is the baked game's: the
+bake leaves the option out, and the launcher JVM that started the game drops its own recording. Then:
+
+```sh
+java -jar prebake.jar profile startup.jfr               # everything
+java -jar prebake.jar profile startup.jfr --until 10    # the first 10 s after the JVM started
+java -jar prebake.jar profile startup.jfr --phase "block shape"   # the methods inside one phase
+```
+
+The recording holds the JVM's command line and environment; the report holds only method names, so share the report
+rather than the file. The phases go by Mojang's names, which Minecraft 26.1 and later use at run time (and NeoForge on
+1.21.x); a Fabric game on 1.21.x runs with intermediary names, and its game code falls under "other".
+
+On the 26.4 client of [Client benchmark](#client-benchmark) (baked, launched through the agent), the main thread up to
+the title screen:
+
+```
+     0.0-   0.5 s  class loading  (main thread busy  28%)
+     0.5-   1.0 s  Prebake's launcher  (main thread busy  52%)
+     1.0-   1.5 s  game main method (other)  (main thread busy  82%)
+     1.5-   2.0 s  DataFixerUpper (DFU)  (main thread busy  56%)
+     2.0-   2.5 s  vanilla bootstrap (registries)  (main thread busy  60%)
+     2.5-   3.5 s  block shape cache (BlockState.initCache)  (main thread busy  68%)
+     3.5-   4.0 s  Minecraft constructor (other)  (main thread busy  42%)
+     4.0-   4.5 s  mods' client entrypoints (onInitializeClient)  (main thread busy  34%)
+     4.5-   5.5 s  Minecraft constructor (other)  (main thread busy  52%)
+     5.5-   6.0 s  shaders  (main thread busy  30%)
+     6.0-   6.5 s  textures and atlases  (main thread busy  86%)
+```
+
+The block shape cache (every block state's collision and face shapes, computed one after another) is 530 ms of CPU
+there. Resource loading runs on worker threads: in the first 7 s, 2.7 s of CPU for models, 2.2 s for textures and
+0.8 s for fonts, across all of them.
+
 ## How it works
 
 `prebake bake` (and the agent's background bake) starts a second JVM set up like a Fabric server launch (same libraries, game jar and working

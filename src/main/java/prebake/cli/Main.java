@@ -40,6 +40,7 @@ public final class Main {
         return switch (args.getFirst()) {
             case "bake" -> BakeCommand.run(args.subList(1, args.size()));
             case "native" -> NativeCommand.run(args.subList(1, args.size()));
+            case "profile" -> ProfileCommand.run(args.subList(1, args.size()));
             default -> throw new UsageException("unknown command '" + args.getFirst() + "'");
         };
     }
@@ -58,6 +59,15 @@ public final class Main {
                           (run-client.sh for a client). For a client, PREBAKE_TRACE=title instead
                           starts it hidden and closes it at the title screen; the build then
                           registers every class by name and compiles the mods' jars whole.
+                  profile Show where a launch spent its time, from a Java Flight Recorder file: what the
+                          game's main thread did over time, and the time of each phase (class loading,
+                          the vanilla bootstrap, mods' entrypoints, textures, models...). Record one
+                          with these JVM options, then quit the game once it has done what you measure:
+                            -XX:FlightRecorderOptions=stackdepth=256
+                            -XX:StartFlightRecording=filename=startup.jfr,settings=profile,jdk.CPUTimeSample#enabled=true
+                          (JDK 25 or later; on older JDKs leave out ",jdk.CPUTimeSample#enabled=true").
+                          The recording holds the JVM's command line and environment; the report only
+                          method names.
 
                 bake options:
                   --server-dir DIR   Fabric server install (made by the Fabric installer's 'server'
@@ -89,6 +99,13 @@ public final class Main {
                   --graalvm DIR           GraalVM to build with. Default: $GRAALVM_HOME, or the running JDK
                                           if it has native-image.
                   --native-image-arg ARG  Extra native-image argument (repeatable), e.g. -march=native
+
+                profile options:
+                  FILE              The recording (.jfr).
+                  --until SECONDS   Only what happened in the first SECONDS after the JVM started.
+                  --thread NAME     The thread to follow as the main thread. Default: the client's Render
+                                    thread, or a server's main thread and Server thread.
+                  --phase TEXT      Also list the methods inside the phases whose names contain TEXT.
                 """);
     }
 }

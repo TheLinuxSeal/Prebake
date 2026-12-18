@@ -168,6 +168,8 @@ final class BackgroundBake {
             if (Relauncher.isClassDataOption(arg)) continue;
             if (arg.equals("-XX:+AlwaysPreTouch") || arg.startsWith("-Xms") || arg.startsWith("-XX:InitialHeapSize=")) continue;
             if (arg.startsWith("-Djava.class.path=")) continue;
+            // A recording the player started is of the game: a bake that wrote one too could overwrite it.
+            if (arg.startsWith("-XX:StartFlightRecording")) continue;
             result.add(arg);
         }
 
