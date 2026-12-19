@@ -1,0 +1,5 @@
+# A Fabric mod with a NeoForge library: fails to load without the prototype. For scripts/setup-neoforge.sh client, 21.1.268.
+u58R1TMW IITF0PRC Connector
+Aqlf1Shp C4eskNuR Forgified-Fabric-API
+codAaoxh BnYxyl21 MidnightLib
+Sb5ypgDP UZHukeyT This-Rocks

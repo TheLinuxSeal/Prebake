@@ -1,0 +1,5 @@
+# A Fabric add-on of Farmer's Delight: fails to load without the prototype. For scripts/setup-neoforge.sh client, 21.1.268.
+u58R1TMW IITF0PRC Connector
+Aqlf1Shp C4eskNuR Forgified-Fabric-API
+R2OftAxM XTVZDOol Farmers-Delight
+2ERLzX5g dVqJUIxU Christmas-Delight

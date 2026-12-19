@@ -47,12 +47,12 @@ public final class Turns {
 
     /** Called by Connector right before it starts Fabric's mods, in Minecraft's constructor or the server's main method. */
     public static void beforeFabric() {
+        issuesSeen = LoadingModList.get().getModLoadingIssues().size();
         if (OFF) return;
         Runnable tick = FMLEnvironment.dist.isClient() ? ClientSide.begin() : () -> {};
         long start = System.nanoTime();
         try {
             LanguageHook.loadBuiltinLanguages();
-            issuesSeen = LoadingModList.get().getModLoadingIssues().size();
             ModLoader.gatherAndInitializeMods(ModWorkManager.syncExecutor(), ModWorkManager.parallelExecutor(), tick);
             constructed = true;
             long mods = System.nanoTime();
@@ -69,6 +69,9 @@ public final class Turns {
 
     /** Called by Connector after Fabric's entrypoints, whether or not they failed. */
     public static void afterFabric() {
+        // Connector keeps these for NeoForge's error screen. Without this, a crash before it hides them.
+        for (ModLoadingIssue issue : newIssues())
+            LOG.error("[loader-mixer] failed while Fabric's mods started: {}", issue.translationArgs(), issue.cause());
         if (!registriesAdded) return;
         OnDemand.stop();
         // Connector's mod constructor gives Fabric fluids a NeoForge fluid type; now it has run before they existed.
@@ -84,14 +87,23 @@ public final class Turns {
         if (failure != null) throw failure;
         if (!constructed) return false;
         // NeoForge collects the loader's issues before it constructs mods, which is too early for Fabric's failures now.
-        List<ModLoadingIssue> all = LoadingModList.get().getModLoadingIssues();
-        List<ModLoadingIssue> added = List.copyOf(all.subList(issuesSeen, all.size()));
+        List<ModLoadingIssue> added = newIssues();
         added.forEach(ModLoader::addLoadingIssue);
-        if (added.stream().anyMatch(i -> i.severity() == ModLoadingIssue.Severity.ERROR)) {
-            for (ModLoadingIssue issue : added) LOG.error("[loader-mixer] failed while Fabric's mods started: {}", issue.translationArgs(), issue.cause());
-            throw new ModLoadingException(added);
-        }
+        if (added.stream().anyMatch(i -> i.severity() == ModLoadingIssue.Severity.ERROR)) throw new ModLoadingException(added);
         return true;
+    }
+
+    /** Logs what NeoForge would otherwise only show on its error screen, which a later crash can hide. */
+    public static void logIssues(String when, List<ModLoadingIssue> issues) {
+        for (ModLoadingIssue issue : issues) {
+            String mod = issue.affectedMod() == null ? "unknown mod" : issue.affectedMod().getModId();
+            LOG.error("[loader-mixer] {} failed in {}: {}", mod, when, issue.translationKey(), issue.cause());
+        }
+    }
+
+    private static List<ModLoadingIssue> newIssues() {
+        List<ModLoadingIssue> all = LoadingModList.get().getModLoadingIssues();
+        return List.copyOf(all.subList(issuesSeen, all.size()));
     }
 
     /**

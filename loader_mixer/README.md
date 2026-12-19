@@ -76,6 +76,11 @@ Backport avoids it since 1.1.5 by adding its sounds later, but the newest Connec
 The crash report blames something else: after the real error the game runs on for about a second, then fails in BCLib's
 model loading. A loader should stop at the first error and name both mods.
 
+Two more problems have the same cause (prototype):
+- Fabric add-ons of Farmer's Delight use its effects in their food, so they fail the same way.
+- Some NeoForge libraries ask which mods are loaded. NeoForge's mod list doesn't exist yet, so a Fabric mod that uses
+  such a library fails. This Rocks! with MidnightLib does.
+
 **New order:**
 
 | Step | Who | What |
@@ -94,10 +99,14 @@ The CRaC prototype moves them in front of it. The two haven't been combined.
 **Where it goes.** Fabric mods expect to start before Minecraft's options exist. Fabric API, for example, refuses new
 key bindings after that (Forgified Fabric API allows them a little longer). So it is safer to move NeoForge's
 constructors up to the Fabric entrypoints than the other way round. NeoForge 21.11 and 26.4 already load mods before
-`Minecraft` exists, so running without options is normal there. On 1.21.1, all NeoForge mods of the 103-jar pack
-accepted it (prototype).
+`Minecraft` exists, so running without options is normal there. On 1.21.1 most mods accept it, but not all: see below.
 
 **What moving the constructors breaks,** and has to be handled (all found while building the prototype):
+- **Parts of Minecraft are missing.** Constructors can use the options, window, mouse, keyboard and resource manager
+  today. In the new order those don't exist yet. GeckoLib asks for the resource manager, and silently does nothing
+  without it, so mobs lose their models. It needs nothing else to exist, so it can be created before the constructors.
+  Among 429 mod classes of the most used mods, GeckoLib was the only one that broke (measured). Dynamic FPS uses the
+  window, but waits for it.
 - **`NewRegistryEvent` has to be split.** NeoForge's code for it adds the registries, then collects datapack
   registries, then refuses any new ones. Fabric mods still create registries and declare datapack registries after
   step 2, so only the first part can move.
@@ -334,7 +343,7 @@ Each step leaves a working game, and the early ones decide whether the later one
 |---|---|---|
 | 1 | **Done.** Reproduce the BetterEnd and Vanilla Backport crash on 1.21.1 | It fails as in the issue |
 | 2 | **Done.** New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
-| 3 | **Started.** Log every on-demand registration | We know how often real packs need it. So far: never in the 103-jar pack, twice in the crashing one. Needs packs with more Fabric content mods |
+| 3 | **Done.** Log every on-demand registration | We know how often real packs need it. Result: rarely, see [below](#how-often-it-matters) |
 | 4 | Bake report: failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
 | 5 | Replace NeoForge's loader at launch | Most of the 7 s is gone |
 | 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
@@ -343,10 +352,21 @@ Each step leaves a working game, and the early ones decide whether the later one
 Steps 1 to 3 don't need a new loader: they could also be offered to Connector, where every player with both kinds of
 mods would get them.
 
+### How often it matters
+
+Of the 1,500 most downloaded NeoForge 1.21.1 modpacks on Modrinth (measured, 19 December 2026):
+- 657 include Connector.
+- 335 of those have a Fabric-only mod, mostly small client mods, libraries and add-ons of Cobblemon.
+- 106 have a Fabric-only mod that adds content.
+
+In two test packs with 124 Fabric-only mods, five failed in today's order and not in the new one. Four of those then
+worked. No mod that works today was lost. So on-demand registration is rarely needed, but the mods that need it can't be
+used at all today. Published packs can't show this, because their authors have already left those mods out.
+
 ## Open questions
 
-- Which other NeoForge mods don't tolerate being constructed early, or expect Fabric content in their constructors? None
-  in the 103-jar pack, apart from Connector itself.
+- Which other NeoForge mods don't tolerate being constructed early? The scan only follows direct calls, and the next
+  version of any mod can change it. The bake should run the same scan and name the mods.
 - Which other mods change the same code of NeoForge? ModernFix replaces the call that sends `RegisterEvent`, to show
   its progress. The prototype's first version failed on that; wrapping the call instead of replacing it works.
 - Does a dedicated server work with the new order?
@@ -372,4 +392,9 @@ Made on 18 and 19 December 2026.
 - **Startup times:** from the log of one baked launch of the 103-jar client on a headless machine. About 7 s from
   ModLauncher's start to Minecraft's; at most 1 s for Fabric entrypoints; about 1.5 s for NeoForge constructors; about
   3 s for registration and configs.
+- **Early use of Minecraft:** direct calls followed from the constructors of `@Mod` classes, in the 250 NeoForge mods
+  that packs with Connector use most (2 larger than 60 MB left out) and the mods of the add-on pack. Code in lambdas and
+  behind interfaces isn't followed.
+- **Modpacks:** the mods each pack's latest 1.21.1 version lists on Modrinth, so mods from elsewhere are missing. Only
+  Fabric-only mods that two or more packs use are counted. Which ones add content was judged by hand.
 - **Mods on Modrinth:** search totals for each loader and version, counting each mod once. CurseForge isn't included.

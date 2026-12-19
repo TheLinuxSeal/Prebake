@@ -17,5 +17,10 @@
     "RegisterEventAccess",
     "RegistryManagerAccess"
   ],
+  "client": [
+    "MinecraftAccess",
+    "MinecraftMixin",
+    "ReloadableResourceManagerAccess"
+  ],
   "injectors": {"defaultRequire": 1}
 }
