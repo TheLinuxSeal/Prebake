@@ -820,5 +820,8 @@ The executable holds Minecraft's and the mods' code: like the baked output, it i
 
 ## Legal
 
-Run it on your own machine against your own copy of the game. Baked output contains Mojang's code and modified
-mod code; do not redistribute it.
+Prebake is licensed under the [Apache License 2.0](LICENSE). Two of its files include code adapted from Fabric Loader;
+see [NOTICE](NOTICE).
+
+The license covers Prebake, not what it makes. Run it on your own machine against your own copy of the game. Baked
+output contains Mojang's code and modified mod code; do not redistribute it.

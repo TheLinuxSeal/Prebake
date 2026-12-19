@@ -75,6 +75,7 @@ tasks.named<JavaCompile>("compileJava22Java") {
 tasks.jar {
     archiveFileName = "prebake.jar"
     into("META-INF/versions/22") { from(java22.output) }
+    into("META-INF") { from("LICENSE", "NOTICE") }
     manifest {
         attributes(
             "Main-Class" to "prebake.cli.Main",

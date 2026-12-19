@@ -1,0 +1,7 @@
+Prebake
+Copyright 2026 TheLinuxSeal
+
+This product includes code adapted from Fabric Loader (https://github.com/FabricMC/fabric-loader),
+Copyright 2016 FabricMC, licensed under the Apache License, Version 2.0:
+- src/main/java/prebake/runtime/BakedLauncher.java follows Knot.java
+- src/main/java/prebake/nativeimage/Target_net_fabricmc_loader_impl_util_UrlUtil.java follows UrlUtil.java
