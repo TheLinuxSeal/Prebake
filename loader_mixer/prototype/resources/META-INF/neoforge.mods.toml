@@ -1,0 +1,19 @@
+modLoader = "javafml"
+loaderVersion = "[1,)"
+license = "Apache-2.0"
+
+[[mods]]
+modId = "loader_mixer_proto"
+version = "0.0.1"
+displayName = "Loader mixer prototype"
+description = "Experiment: NeoForge's mods are constructed before Fabric's start, and register content on demand."
+
+[[dependencies.loader_mixer_proto]]
+modId = "connector"
+type = "required"
+versionRange = "[2.0.0-beta.9,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[mixins]]
+config = "loader_mixer_proto.mixins.json"

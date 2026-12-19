@@ -1,0 +1,4 @@
+{
+  "schemaVersion": 1, "id": "lookup_test", "version": "0.0.1", "name": "Lookup test",
+  "environment": "*", "entrypoints": {"main": ["lookup_test.LookupTest"]}, "depends": {"fabricloader": "*"}
+}

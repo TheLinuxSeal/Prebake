@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "loader_mixer.proto.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "BaseMappedRegistryAccess",
+    "CommonModLoaderMixin",
+    "ConnectorLoaderMixin",
+    "DataPackRegistryEventAccess",
+    "DeferredHolderMixin",
+    "FluidHandlerCompatAccess",
+    "GameDataMixin",
+    "MappedRegistryMixin",
+    "ModifyRegistriesEventAccess",
+    "NewRegistryEventAccess",
+    "RegisterEventAccess",
+    "RegistryManagerAccess"
+  ],
+  "injectors": {"defaultRequire": 1}
+}

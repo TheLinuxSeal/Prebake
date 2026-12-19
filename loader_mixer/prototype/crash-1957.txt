@@ -1,0 +1,8 @@
+# Connector issue 1957 with the newest loader: crashes without the prototype. For scripts/setup-neoforge.sh client, 21.1.268.
+u58R1TMW IITF0PRC Connector
+Aqlf1Shp C4eskNuR Forgified-Fabric-API
+gc8OEnCC 4qhBEg6J BetterEnd
+BgNRHReB TxWM7AW8 BCLib
+RiN8rDVs mPmeykPR WorldWeaver
+6xwxDTgf Jhbr8ETc Vanilla-Backport
+i6fiqm5y CcI8gluH Platform
