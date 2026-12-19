@@ -1,0 +1,346 @@
+# Loader mixer (design)
+
+A design for running NeoForge and Fabric mods together in one Minecraft, with Prebake's baking and, on Linux, a CRaC
+checkpoint. **Nothing here is built yet.** "Loader mixer" is a working name.
+
+How sure each claim is:
+- **Measured:** counted or timed on the test packs. [Measurements](#measurements) says how.
+- **Read:** read from the code of the version named, not tried in a game.
+- **Untested:** an idea.
+
+## The idea
+
+One small loader, with the real NeoForge underneath:
+
+| Layer | What is used |
+|---|---|
+| Minecraft and modding API | The real NeoForge, unmodified where possible |
+| Fabric mods | [Sinytra Connector](https://github.com/Sinytra/Connector) and [Forgified Fabric API](https://github.com/Sinytra/ForgifiedFabricAPI) |
+| **New:** startup | Both kinds of mods take turns; NeoForge content is registered on demand |
+| **New:** launch | NeoForge's own loader is replaced by a small runtime that starts a baked game |
+| Speed | Prebake's bake, class data archive, and optionally a CRaC checkpoint |
+
+Players drop mods of both kinds into one folder.
+
+**Goals**
+1. Both kinds of mods see each other's blocks and items at startup.
+2. Launches do no work that could have been done once, at bake time.
+3. Problems are reported at bake time, with the names of the mods involved.
+
+**Not goals**
+- Running a mod on a Minecraft version it wasn't made for. Each version needs its own mods and its own bake.
+- Rewriting NeoForge's or Fabric's API.
+- Any combination of loaders. See [Other loaders](#other-loaders).
+
+## Why NeoForge is the base
+
+A modding platform is a loader (finds mods, loads classes, orders startup) and an API with changes to Minecraft. For
+NeoForge 21.1 the loader is about 440 classes, and the API and changed Minecraft classes are about 3,100 (measured).
+Only the loader is worth replacing.
+
+**NeoForge's API can't be put on top of another base by forwarding calls.** In the 94-mod test pack (measured):
+- Mods use 606 of NeoForge's classes, with 2,464 methods and fields. Forwarding could cover these.
+- 66 of 92 jars use 492 methods and fields that NeoForge adds to *Minecraft's* classes, such as
+  `ItemStack.getCapability`. There is no NeoForge class to replace.
+- 46 jars override methods that NeoForge's changed Minecraft calls, such as `getLightEmission` with a position.
+- 17 jars have mixins into NeoForge's own classes, including Create, Sable and ModernFix.
+
+The pack's mods use only 58 classes of NeoForge's *loader*, mostly `@Mod`, `ModList`, the configs and the setup events.
+That part is small enough to provide.
+
+**Alternatives considered:**
+
+| Alternative | Why not |
+|---|---|
+| Fabric as the base, like [Kilt](https://github.com/KiltMC/Kilt) | It has to rewrite NeoForge's changes as mixins, about 1,000 source files, for every Minecraft version. Better for packs that are mostly Fabric mods |
+| An own API, with wrappers for both | The work of Kilt and Connector together. Quilt gave up its own library in December 2025 because keeping up with Minecraft and Fabric API wasn't feasible ([FAQ](https://quiltmc.org/en/about/faq/)) |
+| Two copies of Minecraft in one process | The same class loaded twice is two types, so blocks can't be shared |
+| Running both kinds of mods in parallel | Fabric Loader starts mods one at a time, and registries aren't thread-safe. It would save 1 s at most (measured) |
+
+## Startup order
+
+**Today, with Connector on 1.21.1** (read): all Fabric entrypoints run at the top of `Minecraft`'s constructor. Then
+come the options and the window, and only then are NeoForge's mods constructed and their content registered. So a
+Fabric mod can't see any NeoForge content while it starts.
+
+This also breaks mods that never look at each other. In
+[Connector issue 1957](https://github.com/Sinytra/Connector/issues/1957), BetterEnd (Fabric) registers its mobs'
+attributes, which loads Minecraft's `Parrot` class. Vanilla Backport (NeoForge) has a mixin there that asks for its own
+creaking, which isn't registered yet: `Trying to access unbound value`. The issue was closed as not planned.
+
+**New order** (untested):
+
+| Step | Who | What |
+|---|---|---|
+| 1 | NeoForge | Mod constructors, in parallel as today. Most mods only list their content here |
+| 2 | NeoForge | `NewRegistryEvent`. Registries are open |
+| 3 | Fabric | `main`, then `client` entrypoints, one at a time. NeoForge content is registered on demand |
+| 4 | NeoForge | `RegisterEvent` for everything not registered yet |
+| 5 | NeoForge | Registries lock, configs load |
+| 6 | Loader | CRaC checkpoint, if used |
+| 7 | Both | Window, first resource reload, setup events |
+
+**Where it goes.** Fabric mods expect to start before Minecraft's options exist. Fabric API, for example, refuses new
+key bindings after that (Forgified Fabric API allows them a little longer). So it is safer to move NeoForge's
+constructors up to the Fabric entrypoints than the other way round. NeoForge 21.11 and 26.4 already load mods before
+`Minecraft` exists, so running without options is normal there. On 1.21.1 it needs testing.
+
+### On-demand registration
+
+When something needs a NeoForge object that isn't registered yet, the loader registers that mod's content for that
+registry, then continues:
+
+```java
+/** Makes sure the mod that owns {@code id} has registered its content for {@code registry}. */
+static void ensure(ResourceKey<? extends Registry<?>> registry, ResourceLocation id) {
+    ModContainer mod = owner(id.getNamespace());
+    if (mod == null || !done.add(new Registration(mod, registry))) return;
+    withActiveContainer(mod, () -> mod.acceptEvent(new RegisterEvent(registry, lookup(registry))));
+}
+```
+
+This sends NeoForge's normal `RegisterEvent`, but to one mod and for one registry. Step 4 skips what is in `done`.
+
+**Why the event, and not a hook in `DeferredRegister`.** Mods register in three ways, and a jar can use several
+(measured, of 92 jars):
+
+| How | Jars |
+|---|---|
+| `DeferredRegister` | 59 |
+| Registrate, a library that Create and its addons use | 33 |
+| Using `RegisterEvent` themselves | 23 |
+
+All three react to `RegisterEvent`, so one mechanism covers them, including Create. The event and
+`ModContainer.acceptEvent` exist in 1.20.4, 1.21.1, 1.21.11 and 26.4 (read; the event's constructor takes different
+arguments in 26.4).
+
+**Where it is called from:**
+- `DeferredHolder.value()`, before it fails. Registrate's `RegistryEntry` extends `DeferredHolder`, so it is covered.
+- Minecraft's registry lookups (`get`, `getOptional`, `containsKey`, `getHolder`), when nothing is found and step 4
+  isn't done. `get` on blocks and items returns air instead of failing, so today these bugs are silent.
+
+These are small additions to existing methods, made at bake time. The classes are changed, not replaced, because mods
+have mixins in them: Sable has one in `DeferredRegister`.
+
+### When NeoForge needs Fabric content
+
+| NeoForge code that runs | Is Fabric content there? |
+|---|---|
+| Constructors (step 1) | No. On normal NeoForge nothing modded is registered then either, so mods don't expect it |
+| Registration in step 4 | Yes, all of it |
+| Registration on demand, in step 3 | Only from Fabric mods that have already started |
+
+A *reference* can wait: a `DeferredHolder` stores an ID and looks the object up when it is first used. A *value* can't,
+because the code needs the object now. So:
+
+| Needed | What the loader does |
+|---|---|
+| A reference | Nothing; it resolves later |
+| A value from a NeoForge mod | Registers that mod's content now |
+| A value from a Fabric mod that hasn't started | Starts that mod now |
+| A value from a Fabric mod that is half started | Stops, and names both mods |
+
+### Known gaps
+
+- **Listing content.** A Fabric mod that loops over a registry in its entrypoint sees only what is registered so far.
+  Fabric API's `RegistryEntryAddedCallback` does report NeoForge's later entries (read: Forgified Fabric API connects
+  it to NeoForge's callback).
+- **Other namespaces.** `ensure` finds the mod by the ID's namespace. Content that a mod registers under another name
+  isn't found.
+- **Priorities.** NeoForge sends `RegisterEvent` to all mods for one priority, then the next. On demand, one mod gets
+  all priorities at once, so a mod that registers late on purpose, to see others' content, sees less.
+- **Thread.** Registration normally runs on NeoForge's `modloading-sync-worker`; on demand it runs on the render thread.
+
+## Baking
+
+At bake time:
+1. Find all mods, choose between [duplicates](#duplicate-mods), and turn each into one common form: classes, mixins,
+   resources, startup steps.
+2. Let Connector adapt the Fabric mods.
+3. Apply all mixins and transformations, as Prebake does now.
+4. Check the result and write a report: mixins that failed, missing classes, duplicates.
+
+At launch, a small runtime loads the baked classes, answers `ModList` for NeoForge mods and `FabricLoader` for Fabric
+mods, and runs the startup steps.
+
+**Where Prebake is now:** on Fabric, its launcher already replaces Knot. On NeoForge, only the class transformations are
+taken over, and NeoForge's loader still finds and reads the mods at every launch. In one baked launch of the pack with
+eight Fabric mods, that took about 7 s before Minecraft started (measured, one run). That is the time to win.
+
+### Fabric mixins on NeoForge's Minecraft
+
+The startup order doesn't help here: a mixin fails when NeoForge changed the code it points at. Connector compares the
+original and the changed method and moves the mixin to the matching place (read). Baking can add:
+- **An exact list** of mixins that failed, because all of them are applied.
+- **Leaving out one mixin** instead of the whole mod, if the player chooses to.
+- **Merging the other way** (untested, hard): apply Fabric mixins to the original Minecraft code, where they always fit,
+  then merge NeoForge's changes in, like a Git merge. Only worth trying if the list shows many failures.
+
+## Startup API for mods
+
+A small library that Fabric and NeoForge mods can both use, not a third mod format. A mod says **what its code needs**,
+and the loader runs it as early as that allows:
+
+```java
+@Needs(NOTHING)                                  // read files, build tables
+@Needs(REGISTRIES)                               // all mods' blocks and items exist
+@Needs(WINDOW)                                   // OpenGL is ready
+@Needs(value = REGISTRIES, after = "create")     // after another mod's same step
+@Needs(point = "create:trains_ready")            // after a point that another mod announces
+
+@BeforeCheckpoint                                // close files and connections
+@AfterRestore                                    // open them again
+@Requires("create")                              // remove this method when the mod isn't there
+```
+
+- **Needs, not times.** A name like `BEFORE_LWJGL` goes out of date (26.4 creates its window with SDL instead of GLFW)
+  and can't be kept on plain NeoForge 1.21.1, which starts mods after the window. Without this loader, the library runs
+  the code later: slower, but correct.
+- **Few needs**, five or six. Every one has to be supported forever.
+- **Last resort:** `@AfterMethod("com.simibubi.create.Create::init")` runs once after another mod's method, on the same
+  thread, and the bake checks that the method exists. It depends on private code: the Fabric port of Create has the
+  same mod ID but different class and method names.
+- The bake reads the annotations, so they cost nothing at launch. It can also warn when a `NOTHING` method leads to
+  window code, as the CRaC prototype's search does.
+
+An own mod format could follow later. It would be the same annotations without the Fabric or NeoForge parts.
+
+## Checkpoint (CRaC)
+
+Optional, and only on Linux with a JDK that supports it. The prototypes are on the `crac-client-experiment` branch. On
+the 94-mod pack, the title screen came after about 15 s instead of 26 s on a headless machine, and 18.5 s instead of
+35.3 s on a GTX 1080.
+
+In this design the checkpoint is step 6, after both kinds of mods have loaded and before the window. The branch's README
+lists what is unsolved. Two parts belong to this loader:
+- **Is the checkpoint still valid?** The loader knows the mods, configs and launch arguments, so it can compare them.
+- **Mods close their own files,** with `@BeforeCheckpoint`, instead of workarounds for each mod.
+
+Whether Fabric mods survive a checkpoint under Connector is untested. The pack has Connector but no Fabric-only mods.
+
+## Duplicate mods
+
+Many libraries have a build for each loader with the same class names, and only one can be loaded. The default is the
+build for the base loader:
+
+```toml
+# config/loader_mixer.toml
+[prefer]
+default  = "neoforge"
+geckolib = "fabric"
+```
+
+`-Dloader_mixer.prefer=fabric` and `-Dloader_mixer.prefer.geckolib=fabric` override the file. A change needs a new bake.
+
+Classes in five libraries for 1.21.1 (measured):
+
+| Library | In both builds | Only in the Fabric build |
+|---|---|---|
+| Cloth Config 15.0.166 | 623 | 3 |
+| GeckoLib 4.9.6 | 260 | 23 |
+| Moonlight 3.9.6 | 848 | 85 |
+| Architectury 13.0.12 | 286 | 128 |
+| Balm 21.0.68 | 453 | 142 |
+
+Most of the Fabric-only classes are internal, but not all: `GeckoLibEventsFabric` is for mods to use. So the bake:
+1. finds duplicates by mod ID, treating `-` and `_` as the same (`cloth_config` and `cloth-config`);
+2. takes the player's choice, or the base loader's build;
+3. checks that its version suits every mod that needs it;
+4. warns when a mod uses a class that only the other build has.
+
+For mods with blocks or items, changing the choice can remove content from existing worlds. The loader has to warn
+first.
+
+## Bridges between the APIs
+
+Where both loaders have the same idea, such as item storage, each side should see the other's. Most of this exists:
+
+| Shared idea | Bridge |
+|---|---|
+| Items and fluids | Forgified Fabric API, both ways |
+| Energy | [Connector Extras](https://modrinth.com/mod/connector-extras), both ways |
+| Recipe viewers, config screens | Connector Extras |
+
+On 1.21.1 the item bridge can't be exact (read). Fabric moves items in transactions that can be undone, and NeoForge
+has only a "simulate" option. The bridge simulates, then moves when the transaction ends, so two moves in one
+transaction can both be promised the last slot. NeoForge 21.11 and 26.4 have transactions too.
+
+## Other loaders
+
+Each loader is a plugin that finds its mods, converts them to the common form, provides its API and lists its startup
+steps. Plugins connect to the core, not to each other.
+
+**Only one heavy loader at a time.** Forge and NeoForge both rewrite hundreds of Minecraft's classes, in different ways.
+Fabric and Quilt leave Minecraft almost alone, so they can sit on top.
+
+Mods that each loader would add (measured, Modrinth, 19 December 2026):
+
+| Minecraft | NeoForge + Fabric | Forge adds | Quilt adds |
+|---|---|---|---|
+| 1.20.1 | 20,647 | 15,354 | 141 |
+| 1.21.1 | 34,394 | 359 | 14 |
+| 26.2 | 16,211 | 42 | 1 |
+
+So only the NeoForge and Fabric plugins are planned. Forge would matter for 1.20.1, as the base instead of NeoForge.
+
+## Minecraft versions
+
+| Part | Work for each version |
+|---|---|
+| Startup order, on-demand registration, `@Needs`, duplicates | Little |
+| Finding the window and the mod loading | Little: the CRaC prototype searches the code instead of using names. That worked on 1.20.4, 1.21.1, 1.21.11 and 26.4.1, though only 1.21.1 was run |
+| Replacing NeoForge's loader | One adapter up to 1.21.1 (ModLauncher), one for 1.21.11 and later (read: ModLauncher is gone) |
+| Splitting the resource reload for CRaC | Redone |
+| NeoForge's API | None. Of what the pack uses, 78% is unchanged in 1.21.11 and 56% in 26.4.1 (measured), which an own copy would have to follow |
+| Adapting Fabric mods | Connector's: 1.20.1, 1.21.1, 26.1.2 and 26.2 so far |
+
+Order: 1.21.1 first, then the newest 26.x that Connector supports. From 26.1 on, both kinds of mods use the same names
+for Minecraft's code, so renaming goes away.
+
+Version-specific code stays in the adapters. When a search fails, the loader says so and starts the game the normal way.
+
+## Plan
+
+Each step leaves a working game, and the early ones decide whether the later ones are worth it.
+
+| | Step | Done when |
+|---|---|---|
+| 1 | Reproduce the BetterEnd and Vanilla Backport crash on 1.21.1 | It fails as in the issue |
+| 2 | New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
+| 3 | Log every on-demand registration | We know how often real packs need it |
+| 4 | Bake report: failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
+| 5 | Replace NeoForge's loader at launch | Most of the 7 s is gone |
+| 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
+| 7 | 26.x | The core is unchanged |
+
+**Stop and rethink if** step 2 can't fix the crash, or breaks mods that work today. Steps 1 to 3 could also be offered
+to Connector instead of becoming a loader.
+
+## Open questions
+
+- Do NeoForge mods on 1.21.1 tolerate being constructed before Minecraft's options exist?
+- Do some constructors expect that Fabric content is already there, because Connector runs Fabric mods first today?
+- Which mods change `RegisterEvent` handling or NeoForge's loader themselves? ModernFix and Moonlight have mixins there.
+- **Licenses:** Prebake is Apache 2.0, like Fabric Loader and Forgified Fabric API. Connector, its adapter and
+  Connector Extras are MIT. Code from these can be reused if their notices are kept. NeoForge and its loader are LGPL
+  2.1: code copied from them stays under that license, so write the new runtime without copying it.
+- Baked output contains Minecraft's code and can't be shared, so every player bakes for themselves, as with Prebake now.
+- Who answers bug reports for mods of both kinds? A public list of incompatible mods, like
+  [Quilt's](https://quiltmc.org/en/usage/incompatible-mods), would help from the start.
+
+## Measurements
+
+Made on 18 and 19 December 2026.
+
+- **Test pack:** `scripts/packs/aeronautics-neoforge.txt`, 94 jars for NeoForge 21.1.268, including Connector and
+  Forgified Fabric API. Counts "of 92 jars" leave those two out. Libraries bundled in a jar count as part of it, so a
+  jar can be counted for a library it only carries. The *103-jar test client* is the same pack with BetterNether, BCLib,
+  WorldWeaver, Trinkets, Bobby, Debugify, Mod Menu, Placeholder API and YetAnotherConfigLib.
+- **API use:** references in the mods' class files, looked up in the original Minecraft classes and in NeoForge's. Use
+  through reflection isn't seen.
+- **API changes between versions:** of the NeoForge methods and fields the pack uses, those with the same class, name
+  and types in 1.21.11 (1,641 of 2,115) and 26.4.1 (1,181 of 2,115).
+- **Startup times:** from the log of one baked launch of the 103-jar client on a headless machine. About 7 s from
+  ModLauncher's start to Minecraft's; at most 1 s for Fabric entrypoints; about 1.5 s for NeoForge constructors; about
+  3 s for registration and configs.
+- **Mods on Modrinth:** search totals for each loader and version, counting each mod once. CurseForge isn't included.
