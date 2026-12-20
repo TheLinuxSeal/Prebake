@@ -12,6 +12,7 @@ import org.objectweb.asm.tree.ClassNode;
 
 import prebake.agent.BakeRecord;
 import prebake.agent.Log;
+import prebake.agent.Training;
 import prebake.runtime.MixinPlugins;
 import prebake.util.EncodedArgs;
 
@@ -29,6 +30,7 @@ public final class Hooks {
     private static volatile BakedClasses bakedClasses;
     private static volatile boolean targetStarted;
     private static final AtomicBoolean mixinStarted = new AtomicBoolean();
+    private static final AtomicBoolean gameLayerPrepared = new AtomicBoolean();
     /** The fingerprint a background bake records its result for, or null. */
     private static volatile String recordFor;
 
@@ -37,6 +39,7 @@ public final class Hooks {
 
     static void setUp(Mode mode, Path bakeDir, String side, Instrumentation instrumentation) {
         mixinStarted.set(false);
+        gameLayerPrepared.set(false);
         Hooks.mode = mode;
         Hooks.bakeDir = bakeDir;
         Hooks.side = side;
@@ -98,6 +101,18 @@ public final class Hooks {
      */
     public static String[] mainArguments(String[] args) {
         return args.length == 0 ? EncodedArgs.fromEnvironmentOr(args) : args;
+    }
+
+    /**
+     * FML looks for mods, which become the modules of the game layer, and ASM is there. Nothing waits for the thread: if it
+     * were late, Java would do the work it does without it.
+     */
+    static void beforeGameLayer() {
+        // Not in the hidden start: a patched class of Java's cannot be in the class data archive.
+        if (mode != Mode.BAKED || Training.active() || !gameLayerPrepared.compareAndSet(false, true)) return;
+        Thread thread = new Thread(() -> ModuleGraph.speedUp(instrumentation), "Prebake module graph");
+        thread.setDaemon(true);
+        thread.start();
     }
 
     /** First thing in FML's {@code CommonLaunchHandler.runTarget}: {@code {target class, arguments, game layer}}. */

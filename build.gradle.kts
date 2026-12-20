@@ -81,6 +81,7 @@ tasks.jar {
             "Main-Class" to "prebake.cli.Main",
             // -javaagent:prebake.jar in a game launch; the bake JVM uses it as -javaagent:prebake.jar=bake.
             "Premain-Class" to "prebake.agent.Agent",
+            "Can-Retransform-Classes" to "true", // prebake.neoforge.ModuleGraph
             "Multi-Release" to "true",
             "Implementation-Title" to "Prebake",
             "Implementation-Version" to project.version,

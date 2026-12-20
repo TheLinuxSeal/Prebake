@@ -178,6 +178,11 @@ each. A baked launch takes that choice from the list, and opens copies that the 
 Minecraft then starts after 4.3 s instead of 6.1 s (median of five), and the copies take 134 MB. The list is only used if
 the mods folder hasn't changed. `-Dprebake.modList=false` turns it off.
 
+**Modules.** NeoForge makes a Java module of every jar. To connect them, Java 21 goes through all combinations of three
+modules, although mods can see each other anyway. With 270 of them, that takes about a second at every launch. A baked
+launch spares Java what it would only repeat, with the same result: the same pack starts Minecraft 0.4 s earlier, or
+0.9 s with four cores. `-Dprebake.moduleGraph=false` turns this off. Java 25 leaves out the repeats by itself.
+
 How it differs from Fabric: the baked game is NeoForge's own launch. The bake runs every game, NeoForge and mod
 class through ModLauncher's real transformers (Mixin, access transformers, coremods, removal of other-side code)
 just before NeoForge would start Minecraft. In a baked launch the agent patches ModLauncher's class loader to take
