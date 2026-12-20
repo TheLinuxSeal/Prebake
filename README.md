@@ -160,6 +160,8 @@ and module path, the Minecraft and NeoForge jars in `libraries/`, the mods folde
 - **Warnings:** classes, methods and fields that a mod uses, but that the installed version of the game or of another
   mod doesn't have, and mixins for classes that don't exist. Some of that code never runs, so not each one matters.
 - **What the loader found**, such as versions that don't fit, and mods that are installed twice.
+- **Client code** (servers only): classes that can't load because a server doesn't have the client's classes, such as
+  Create's renderers. That is normal. What a server can never load isn't listed at all.
 
 For example, from a pack that starts without any error:
 

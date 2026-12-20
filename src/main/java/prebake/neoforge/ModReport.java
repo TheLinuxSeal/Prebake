@@ -31,7 +31,7 @@ final class ModReport {
     private static final int NAMES_SHOWN = 8;
     private static final int LINES_SHOWN = 12;
     private static final int SIMILAR_SHOWN = 3;
-    private static final Pattern MISSING_CLASS = Pattern.compile("(?:ClassNotFoundException|NoClassDefFoundError): ([\\w.$/]+)");
+    private static final Pattern MISSING_CLASS = Pattern.compile("(?:ClassNotFoundException|NoClassDefFoundError|ClassMetadataNotFoundException)\\b[^:]*: ([\\w.$/]+)");
     private static final String FABRIC_API = "net.fabricmc.fabric.api.";
 
     /** A mod that is installed twice, and the copy that is not loaded. */
@@ -47,6 +47,8 @@ final class ModReport {
     private final Map<String, String> roots = new HashMap<>(); // the package all of a mod's classes are in -> module
     private final List<Problem> mixins;
     private final Map<String, String> broken;
+    private final ClientCode clientCode;
+    private final Set<String> withClientCode = new TreeSet<>(); // the modules of what is left out of a server's report
     private SortedMap<String, SortedMap<Missing, SortedSet<String>>> missing = new TreeMap<>();
 
     /**
@@ -54,10 +56,11 @@ final class ModReport {
      * @param jars    the mods in the mods folder, loaded or not
      * @param broken  the classes that cannot load because of a mixin, with the error
      */
-    ModReport(LoadedMods mods, Map<String, String> modules, List<ModJars.Mod> jars, List<Problem> mixins, Map<String, String> broken) {
+    ModReport(LoadedMods mods, Map<String, String> modules, List<ModJars.Mod> jars, List<Problem> mixins, Map<String, String> broken, ClientCode clientCode) {
         this.mods = mods;
         this.modules = modules;
-        this.mixins = mixins;
+        this.mixins = new ArrayList<>(mixins);
+        this.clientCode = clientCode;
         this.broken = new TreeMap<>(broken);
         mixins.stream().filter(problem -> problem.kind() == Kind.BREAKS_CLASS).map(Problem::target).forEach(this.broken::remove);
         findDuplicates(jars);
@@ -91,6 +94,33 @@ final class ModReport {
             uses.values().forEach(users -> users.removeAll(unused));
             uses.values().removeIf(Set::isEmpty);
         });
+
+        leaveOutClientCode();
+    }
+
+    /** A server never runs it, so it does not matter if it would fit. */
+    private void leaveOutClientCode() {
+        missing.forEach((module, uses) -> {
+            boolean any = uses.entrySet().removeIf(use -> clientCode.isClientOnly(use.getKey().className()) || use.getValue().stream().allMatch(clientCode::isClientOnly));
+            if (any) withClientCode.add(module);
+        });
+        mixins.removeIf(problem -> isLeftOut(problem.target(), problem.mixin()));
+        broken.keySet().removeIf(className -> isLeftOut(className, className));
+    }
+
+    private boolean isLeftOut(String className, String user) {
+        if (!clientCode.isClientOnly(className)) return false;
+        if (modules.containsKey(user)) withClientCode.add(modules.get(user));
+        return true;
+    }
+
+    /**
+     * Whether a class fails only because a server does not have the client's classes, which it uses itself. If it does not
+     * use any, a mixin brings them into code that the server may need.
+     */
+    private boolean isForClient(String className, String error) {
+        Matcher gone = MISSING_CLASS.matcher(error);
+        return clientCode.usesClient(className) && gone.find() && clientCode.isClientOnly(gone.group(1).replace('/', '.'));
     }
 
     /**
@@ -171,6 +201,7 @@ final class ModReport {
     private static final class Section {
         final List<String> errors = new ArrayList<>();
         final List<String> warnings = new ArrayList<>();
+        final List<String> client = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
     }
 
@@ -190,6 +221,7 @@ final class ModReport {
         long fabric = mods.all().stream().filter(LoadedMods.Mod::fabric).count();
         text.append(String.format("%,d mods (%,d for NeoForge, %,d for Fabric)%n", mods.all().size(), mods.all().size() - fabric, fabric));
         text.append(String.format("%s%n", summary()));
+        if (!withClientCode.isEmpty()) text.append(String.format("Not listed: code in %,d mods that only a client can run%n", withClientCode.size()));
 
         loaderProblems(text);
         title(text, "Errors", sections.values().stream().mapToInt(section -> section.errors.size()).sum());
@@ -199,6 +231,14 @@ final class ModReport {
         title(text, "Warnings", sections.values().stream().mapToInt(section -> section.warnings.size()).sum());
         text.append("Code that does not fit together. It fails if it is ever used, and some of it never is.\n");
         sections.forEach((name, section) -> mod(text, name, section.warnings));
+
+        int client = sections.values().stream().mapToInt(section -> section.client.size()).sum();
+
+        if (client > 0) {
+            title(text, "Client code", client);
+            text.append("Classes that cannot load because a server does not have the client's classes. Normal for what draws\nsomething. It only matters if the server stops with the name of one of them.\n");
+            sections.forEach((name, section) -> mod(text, name, section.client));
+        }
 
         title(text, "Mods that are installed twice", duplicates.size());
         for (Duplicate duplicate : duplicates) {
@@ -259,8 +299,8 @@ final class ModReport {
             String mixin = simpleName(problem.mixin()), target = problem.target();
 
             switch (problem.kind()) {
-                case BREAKS_CLASS -> section.errors.add(String.format("%s cannot load: mixin %s does not fit (%s)", target, mixin, problem.detail()));
-                case SKIPPED -> section.warnings.add(String.format("mixin %s was left out of %s: %s", mixin, target, problem.detail()));
+                case BREAKS_CLASS -> (isForClient(target, problem.detail()) ? section.client : section.errors).add(String.format("%s cannot load: mixin %s does not fit (%s)", target, mixin, problem.detail()));
+                case SKIPPED -> (isForClient(target, problem.detail()) ? section.client : section.warnings).add(String.format("mixin %s was left out of %s: %s", mixin, target, problem.detail()));
                 case NO_PLACE -> noPlace.computeIfAbsent(List.of(problem.mixin(), target), key -> new TreeSet<>()).add(problem.detail());
                 case NO_TARGET -> {
                     String owner = ownerOf(target);
@@ -269,8 +309,10 @@ final class ModReport {
             }
         }
 
-        broken.forEach((className, error) -> sections.computeIfAbsent(title(culprit(className, error)), name -> new Section()).errors.add(
-                String.format("%s cannot load: %s", className, error)));
+        broken.forEach((className, error) -> {
+            Section section = sections.computeIfAbsent(title(culprit(className, error)), name -> new Section());
+            (isForClient(className, error) ? section.client : section.errors).add(String.format("%s cannot load: %s", className, error));
+        });
 
         noPlace.forEach((key, injections) -> sections.get(title(modules.get(key.get(0)))).notes.add(
                 String.format("mixin %s for %s: %s", simpleName(key.get(0)), key.get(1), String.join(", ", injections))));

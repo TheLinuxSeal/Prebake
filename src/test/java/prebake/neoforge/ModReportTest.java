@@ -22,9 +22,12 @@ import java.util.zip.ZipOutputStream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.AnnotationVisitor;
+import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 import prebake.neoforge.MixinProblems.Kind;
 import prebake.neoforge.MixinProblems.Problem;
@@ -41,12 +44,13 @@ class ModReportTest {
     private final Map<String, byte[]> classes = new HashMap<>();
     private final Map<String, String> modules = new TreeMap<>();
     private final Map<String, String> broken = new HashMap<>();
+    private ClientCode clientCode = new ClientCode(false);
 
     @Test
     void findsMissingClassesMethodsAndFields() {
         type("library", "lib.core.Base", "java.lang.Object", "kept()V", "field:I");
         type("library", "lib.core.Api", "lib.core.Base", "own()V");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.Main", user("addon.Main", "lib.core.Api.own()V", "lib.core.Api.kept()V", "lib.core.Api.gone(Llib/core/Base;I)V",
                 "lib.core.Gone.call()V", "other.mod.NotInstalled.call()V", "java.lang.String.nothing()V"));
 
@@ -62,10 +66,10 @@ class ModReportTest {
     @Test
     void doesNotGuessAboutClassesItCannotReadCompletely() {
         type("library", "lib.core.Api", "elsewhere.Unknown");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.Main", user("addon.Main", "lib.core.Api.inherited()V", "lib.core.Hidden.call()V"));
 
-        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY, ADDON), List.of()), modules, List.of(), List.of(), Map.of());
+        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY, ADDON), List.of()), modules, List.of(), List.of(), Map.of(), clientCode);
         report.findMissing(references, name -> name.equals("lib.core.Hidden") ? List.of() : find(name));
         assertTrue(report.text().contains("Warnings: 0"), report.text());
     }
@@ -75,7 +79,7 @@ class ModReportTest {
     void findsWhatAClassNoLongerInherits() {
         type("library", "lib.core.Base", "java.lang.Object");
         type("addon", "addon.Chest", "lib.core.Base", "own()V");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.Chest", user("addon.Chest", "addon.Chest.own()V", "addon.Chest.inherited()V", "addon.NotShipped.test()V"));
 
         String text = report(List.of(), List.of(), references).text();
@@ -89,7 +93,7 @@ class ModReportTest {
     void doesNotBlameAModForAnAuthorsPackage() {
         type("library", "de.author.voice.Voice", "java.lang.Object");
         type("library", "de.author.config.Config", "java.lang.Object");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.A", user("addon.A", "de.author.camera.Camera.take()V", "de.author.voice.Gone.call()V"));
 
         String text = report(List.of(), List.of(), references).text();
@@ -101,10 +105,10 @@ class ModReportTest {
     @Test
     void whatIsInTheJarCounts() {
         type("library", "lib.core.Api", "java.lang.Object");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.Main", user("addon.Main", "lib.core.Api.serverOnly()V"));
 
-        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY, ADDON), List.of()), modules, List.of(), List.of(), Map.of());
+        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY, ADDON), List.of()), modules, List.of(), List.of(), Map.of(), clientCode);
         byte[] jar = classFile("lib.core.Api", "java.lang.Object", "serverOnly()V");
         report.findMissing(references, name -> name.equals("lib.core.Api") ? List.of(classes.get(name), jar) : find(name));
         assertTrue(report.text().contains("Warnings: 0"), report.text());
@@ -116,7 +120,7 @@ class ModReportTest {
         ModJars.Mod fabric = new ModJars.Mod("some-library", "2.1", ModJars.FABRIC, "library-fabric.jar", "addon.jar",
                 Set.of("lib.core.Api", "library.fabric.Events"));
         ModJars.Mod self = new ModJars.Mod("addon", "1.0", ModJars.FABRIC, "addon.jar", null, Set.of());
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.Main", user("addon.Main", "library.fabric.Events.register()V"));
 
         ModReport report = report(List.of(fabric, fabric, self), List.of(), references);
@@ -138,7 +142,7 @@ class ModReportTest {
                 new Problem(Kind.NO_TARGET, "addon.mixin.AMixin", "net.minecraft.Gone", ""),
                 new Problem(Kind.NO_TARGET, "addon.mixin.AMixin", "other.mod.NotInstalled", ""));
 
-        String text = report(List.of(), problems, new MissingReferences()).text();
+        String text = report(List.of(), problems, new MissingReferences(clientCode)).text();
         assertTrue(text.contains("Errors: 1"), text);
         assertTrue(text.contains("Addon 1.0 (Fabric, addon.jar)\n- net.minecraft.Game cannot load: mixin AMixin does not fit (no such method)"), text);
         assertTrue(text.contains("Warnings: 2"), text);
@@ -156,12 +160,75 @@ class ModReportTest {
         type("minecraft", "net.minecraft.Game", "java.lang.Object");
         broken.put("net.minecraft.Game", "ClassNotFoundException: lib.core.Gone");
         broken.put("net.minecraft.Known", "InjectionError: no place");
-        MissingReferences references = new MissingReferences();
+        MissingReferences references = new MissingReferences(clientCode);
         references.add("addon", "addon.mixin.AMixin", user("addon.mixin.AMixin", "lib.core.Gone.call()V"));
 
         String text = report(List.of(), List.of(new Problem(Kind.BREAKS_CLASS, "addon.mixin.AMixin", "net.minecraft.Known", "Redirect a")), references).text();
         assertTrue(text.contains("Errors: 2"), text);
         assertTrue(text.contains("Addon 1.0 (Fabric, addon.jar)\n- net.minecraft.Game cannot load: ClassNotFoundException: lib.core.Gone"), text);
+    }
+
+    /** Mods have the same jar for both sides. */
+    @Test
+    void aServerDoesNotNeedWhatOnlyAClientCanRun() {
+        clientCode = new ClientCode(true);
+        type("library", "lib.core.Api", "java.lang.Object");
+        type("library", "lib.gui.Screen", "net.minecraft.client.gui.Screen");
+        type("library", "lib.gui.Overlay", "java.lang.Object");
+        type("library", "lib.core.Chest", "java.lang.Object");
+        MissingReferences references = new MissingReferences(clientCode);
+        references.add("library", "lib.gui.Screen", classes.get("lib.gui.Screen"));
+        references.add("library", "lib.gui.Overlay", user("lib.gui.Overlay", "net.minecraft.client.Minecraft.getInstance()V", "lib.core.Api.gone()V"));
+        references.add("library", "lib.core.Chest", classes.get("lib.core.Chest"));
+        references.add("addon", "addon.Page", classFile("addon.Page", "lib.gui.Screen", "a(Llib/core/Gone;)V"));
+        references.add("addon", "addon.Main", user("addon.Main", "lib.gui.Screen.open()V", "net.minecraft.server.Gone.call()V"));
+        type("addon", "addon.mixin.AMixin", "java.lang.Object");
+        String gone = "ClassMetadataNotFoundException whilst transforming the mixin class: net.minecraft.client.gui.GuiGraphics";
+        broken.put("lib.gui.Screen", "InjectionError: no place");
+        broken.put("lib.gui.Overlay", "ClassNotFoundException: net.minecraft.client.Minecraft");
+
+        ModReport report = report(List.of(), List.of(
+                new Problem(Kind.NO_TARGET, "addon.mixin.AMixin", "net.minecraft.client.Gone", ""),
+                new Problem(Kind.BREAKS_CLASS, "addon.mixin.AMixin", "lib.core.Chest", gone)), references);
+        String text = report.text();
+        assertTrue(text.contains("Not listed: code in 2 mods that only a client can run"), text);
+        assertTrue(text.contains("Client code: 1\n"), text);
+        assertTrue(text.contains("- lib.gui.Overlay cannot load: ClassNotFoundException: net.minecraft.client.Minecraft"), text);
+        // A mixin brings the client's code into a class that has none: the server may need it.
+        assertTrue(text.contains("Errors: 1\n"), text);
+        assertTrue(text.contains("- lib.core.Chest cannot load: mixin AMixin does not fit (" + gone + ")"), text);
+        assertTrue(text.contains("Warnings: 2\n"), text);
+        assertTrue(text.contains("uses lib.core.Api.gone(), which Library 2.0 does not have (in Overlay)"), text); // it may run
+        assertTrue(text.contains("uses net.minecraft.server.Gone, which NeoForge's Minecraft 1.21.1 does not have (in Main)"), text);
+        assertEquals("3 mods: 1 with errors, 1 with warnings, 0 installed twice", report.summary());
+    }
+
+    @Test
+    void aCircleOfClassesIsNoProblem() {
+        clientCode = new ClientCode(true);
+        byte[] a = classFile("a.A", "a.B"), b = classFile("a.B", "a.A");
+        clientCode.add("a.A", a, new ClassReader(a));
+        clientCode.add("a.B", b, new ClassReader(b));
+        assertFalse(clientCode.isClientOnly("a.A"));
+    }
+
+    @Test
+    void aMixinForTheClientIsClientCode() {
+        clientCode = new ClientCode(true);
+        ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V21, Opcodes.ACC_PUBLIC, "addon/mixin/AMixin", null, "java/lang/Object", null);
+        AnnotationVisitor targets = writer.visitAnnotation("Lorg/spongepowered/asm/mixin/Mixin;", false).visitArray("value");
+        targets.visit(null, Type.getObjectType("net/minecraft/client/Minecraft"));
+        targets.visitEnd();
+        byte[] mixin = writer.toByteArray();
+        clientCode.add("addon.mixin.AMixin", mixin, new ClassReader(mixin));
+
+        assertTrue(clientCode.isClientOnly("addon.mixin.AMixin"));
+        assertFalse(clientCode.isClientOnly("addon.mixin.Other"));
+        ClientCode onClient = new ClientCode(false);
+        onClient.add("addon.mixin.AMixin", mixin, new ClassReader(mixin));
+        assertFalse(onClient.isClientOnly("addon.mixin.AMixin"));
+        assertFalse(onClient.isClientOnly("net.minecraft.client.Minecraft"));
     }
 
     @Test
@@ -170,7 +237,7 @@ class ModReportTest {
         for (int i = 1; i <= 5; i++) problems.add(new LoadedMods.Problem(false, "fabric", "File " + i + " is a Fabric mod"));
         problems.add(new LoadedMods.Problem(true, "version", "Addon needs Library 3\nbut 2.0 is there"));
 
-        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY), problems), modules, List.of(), List.of(), Map.of());
+        ModReport report = new ModReport(LoadedMods.of(List.of(LIBRARY), problems), modules, List.of(), List.of(), Map.of(), clientCode);
         assertTrue(report.text().contains("- error: Addon needs Library 3\n  but 2.0 is there\n- warning: File 1 is a Fabric mod\n"), report.text());
         assertTrue(report.text().contains("- warning: File 3 is a Fabric mod\n  ... and the same for 2 more\n"), report.text());
         assertEquals("1 mod: the loader stops at an error, 0 with errors, 0 with warnings, 0 installed twice", report.summary());
@@ -197,7 +264,7 @@ class ModReportTest {
     }
 
     private ModReport report(List<ModJars.Mod> jars, List<Problem> problems, MissingReferences references) {
-        ModReport report = new ModReport(LoadedMods.of(List.of(GAME, LIBRARY, ADDON), List.of()), modules, jars, problems, broken);
+        ModReport report = new ModReport(LoadedMods.of(List.of(GAME, LIBRARY, ADDON), List.of()), modules, jars, problems, broken, clientCode);
         report.findMissing(references, this::find);
         return report;
     }

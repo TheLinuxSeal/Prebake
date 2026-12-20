@@ -82,6 +82,12 @@ final class MissingReferences {
     private final Map<String, Map<Missing, SortedSet<String>>> references = new TreeMap<>();
     private final Map<String, String> names = new ConcurrentHashMap<>(); // the same few names occur in every class
     private final Semaphore waiting = new Semaphore(WAITING);
+    private final ClientCode clientCode;
+
+    /** @param clientCode is told about every class, too */
+    MissingReferences(ClientCode clientCode) {
+        this.clientCode = clientCode;
+    }
 
     /** As {@link #add}, on another thread. {@link #find} waits for it. */
     void addLater(String group, String className, byte[] classFile) {
@@ -109,6 +115,7 @@ final class MissingReferences {
             return; // damaged, or a newer class file version than ASM knows
         }
 
+        clientCode.add(className, classFile, reader);
         Set<Missing> found = new HashSet<>();
         char[] buffer = new char[reader.getMaxStringLength()];
 

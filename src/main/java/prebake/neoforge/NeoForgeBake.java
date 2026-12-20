@@ -61,7 +61,8 @@ final class NeoForgeBake {
     private final Method transform;
     private final MixinAccess mixin;
     private final LoadedMods mods;
-    private final MissingReferences references = new MissingReferences();
+    private final ClientCode clientCode;
+    private final MissingReferences references;
     private final CompletableFuture<List<ModJars.Mod>> jars;
 
     private final SortedMap<String, byte[]> overlay = new TreeMap<>();
@@ -76,8 +77,10 @@ final class NeoForgeBake {
     private final SortedSet<String> emptyModules = new TreeSet<>();
     private int unchanged;
 
-    private NeoForgeBake(ModuleLayer layer, Instrumentation instrumentation) throws ReflectiveOperationException {
+    private NeoForgeBake(ModuleLayer layer, String side, Instrumentation instrumentation) throws ReflectiveOperationException {
         this.layer = layer;
+        clientCode = new ClientCode(side.equals("server"));
+        references = new MissingReferences(clientCode);
         this.loader = layer.findLoader("minecraft");
 
         Class<?> loaderClass = loader.getClass();
@@ -102,7 +105,7 @@ final class NeoForgeBake {
             // The JVM's class data archive of the old bake: it would hold classes this bake may change.
             for (String file : BakeFiles.cacheFiles(side)) BakeFiles.deleteIfExists(dir.resolve(file));
             ModSearch.deleteList(new NeoForgeBakeFiles(dir, side));
-            NeoForgeBake bake = new NeoForgeBake(layer, instrumentation);
+            NeoForgeBake bake = new NeoForgeBake(layer, side, instrumentation);
             bake.bakeAll();
             bake.collectGeneratedClasses();
             bake.keepClassesLoadedDuringBake();
@@ -349,7 +352,7 @@ final class NeoForgeBake {
     /** What does not fit together in this set of mods. Null if the report itself fails, which is no reason to fail the bake. */
     private ModReport modReport() {
         try {
-            ModReport report = new ModReport(mods, universe, jars.join(), MixinProblems.all(), mixinErrors);
+            ModReport report = new ModReport(mods, universe, jars.join(), MixinProblems.all(), mixinErrors, clientCode);
             report.findMissing(references, this::classFiles);
             return report;
         } catch (RuntimeException e) {
