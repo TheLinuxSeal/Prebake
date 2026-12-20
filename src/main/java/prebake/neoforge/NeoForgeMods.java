@@ -1,6 +1,7 @@
 package prebake.neoforge;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
@@ -15,20 +16,24 @@ import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Stream;
 
 import prebake.agent.Log;
-import prebake.modlist.LoaderPlugin;
+import prebake.modlist.BaseLoader;
 import prebake.modlist.ModList;
+import prebake.util.Json;
 
 /**
  * NeoForge's part of the {@link ModList}. NeoForge reads every jar that is inside a mod into memory at each launch, and
  * the jars in those, to choose one version of each. A bake notes which ones it takes and unpacks them, so that a baked
  * launch only opens these files.
+ *
+ * <p>It is also the {@link BaseLoader} for other loaders' mods.
  */
-final class NeoForgeMods implements LoaderPlugin {
+final class NeoForgeMods implements BaseLoader {
     static final String LOADER = "neoforge";
 
     final ModFiles files;
@@ -39,6 +44,9 @@ final class NeoForgeMods implements LoaderPlugin {
     private final List<Object> outerInOrder = new ArrayList<>(), taken = new ArrayList<>();
     private final Map<Object, Inside> nested = new IdentityHashMap<>();
     private final Set<Path> copies = new HashSet<>();
+
+    /** In a baked launch: where FML takes mods, while it looks for them. */
+    private Object pipeline;
 
     private record Inside(Object outer, Path path) {
     }
@@ -123,13 +131,18 @@ final class NeoForgeMods implements LoaderPlugin {
      * the mods was not there then.
      */
     boolean giveBack(ModList list, List<?> mods, Object pipeline) throws ReflectiveOperationException {
+        this.pipeline = pipeline;
         Map<String, String> jars = new HashMap<>();
         for (ModList.Entry entry : list.entries()) if (entry.loader().equals(LOADER)) jars.put(entry.file(), entry.jar());
         Map<String, Object> known = new HashMap<>();
 
         for (Object mod : mods) {
             String jar = jars.get(ModList.path(files.gameDir(), files.path(mod)));
-            if (jar == null) return false;
+            if (jar == null) {
+                Log.info("NeoForge found " + files.path(mod) + ", which was not there in the bake");
+                return false;
+            }
+
             known.put(jar, mod);
         }
 
@@ -144,6 +157,65 @@ final class NeoForgeMods implements LoaderPlugin {
 
         for (ModList.Entry entry : wanted) files.add(pipeline, known.get(entry.jar()));
         return true;
+    }
+
+    @Override
+    public Map<String, byte[]> metadata(GuestMod mod) {
+        StringBuilder toml = new StringBuilder("modLoader = \"javafml\"\nloaderVersion = \"[1,)\"\nlicense = ").append(Json.quoted(mod.license()))
+                .append("\n\n[[mods]]\nmodId = ").append(Json.quoted(mod.id())).append("\nversion = ").append(Json.quoted(mod.version()))
+                .append("\ndisplayName = ").append(Json.quoted(mod.name())).append("\ndescription = ").append(Json.quoted(mod.description())).append('\n');
+        if (mod.icon() != null) toml.append("logoFile = ").append(Json.quoted(mod.icon())).append('\n');
+
+        if (!mod.custom().isEmpty()) {
+            toml.append("\n[modproperties.").append(mod.id()).append("]\n");
+            mod.custom().forEach((key, value) -> {
+                if (value != null) toml.append(Json.quoted(key)).append(" = ").append(toml(value)).append('\n');
+            });
+        }
+
+        return Map.of("META-INF/neoforge.mods.toml", toml.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A value in one line. TOML has no null. */
+    private static String toml(Object value) {
+        return switch (value) {
+            case Map<?, ?> map -> "{" + String.join(", ", map.entrySet().stream().filter(e -> e.getValue() != null)
+                    .map(e -> Json.quoted((String) e.getKey()) + " = " + toml(e.getValue())).toList()) + "}";
+            case List<?> list -> "[" + String.join(", ", list.stream().filter(Objects::nonNull).map(NeoForgeMods::toml).toList()) + "]";
+            default -> Json.text(value);
+        };
+    }
+
+    @Override
+    public void add(List<Path> mods, List<Path> libraries) throws ReflectiveOperationException {
+        List<Path> jars = Stream.concat(mods.stream(), libraries.stream()).toList();
+        List<Object> contents = jars.parallelStream().map(files::open).toList();
+
+        for (int i = 0; i < jars.size(); i++) {
+            Object file = i < mods.size() ? files.read(pipeline, contents.get(i), null) : files.gameLibrary(contents.get(i));
+            if (file == null) throw new IllegalStateException("NeoForge does not accept " + jars.get(i));
+            files.add(pipeline, file);
+        }
+    }
+
+    @Override
+    public Game game(ClassLoader classes) throws ReflectiveOperationException {
+        List<HostMod> mods = new ArrayList<>();
+
+        for (Object file : files.loaded()) {
+            for (Object info : files.infos(file)) {
+                String id = (String) files.of(info, "getModId");
+                Set<String> provides = new LinkedHashSet<>(files.provides(info));
+                // NeoForge has no "-" in IDs, so a mod for several loaders can have another ID elsewhere.
+                if (id.contains("_")) provides.add(id.replace('_', '-'));
+                provides.remove(id);
+                mods.add(new HostMod(id, List.copyOf(provides), String.valueOf(files.of(info, "getVersion")), (String) files.of(info, "getDisplayName"),
+                        (String) files.of(info, "getDescription"), files.setting(info, "authors") instanceof String authors ? authors : null,
+                        (String) files.of(info, "getLogoFile"), files.root(file)));
+            }
+        }
+
+        return new Game(classes, bake.side.equals("client"), files.minecraftVersion(), files.gameDir(), mods);
     }
 
     private static boolean isInside(String jar, Set<String> outer) {

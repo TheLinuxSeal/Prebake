@@ -47,6 +47,8 @@ final class NeoForgePatcher implements ClassFileTransformer {
     /** Sinytra Connector's, if it is installed. */
     static final String FABRIC_LOCATOR = "org/sinytra/connector/locator/ConnectorLocator";
     static final String FABRIC_DISCOVERER = "org/sinytra/connector/locator/FabricModsDiscoverer";
+    static final String SERVICES = "net/neoforged/fml/loading/ModDirTransformerDiscoverer";
+    static final String MODS_FOLDER = "net/neoforged/fml/loading/moddiscovery/locators/ModsFolderLocator";
     static final String LAUNCH_HOOK = "prebake.agent.LaunchHook";
 
     static final String RUN_TARGET_DESCRIPTOR = "(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/ModuleLayer;)V";
@@ -72,6 +74,7 @@ final class NeoForgePatcher implements ClassFileTransformer {
         this.keepLogging = keepLogging;
         this.relaunched = relaunched;
         pending.addAll(List.of(classes));
+        if (ModSearch.hasGuests()) pending.addAll(Set.of(SERVICES, MODS_FOLDER));
     }
 
     /** For a launch the agent decides on: BootstrapLauncher's main method. */
@@ -106,7 +109,7 @@ final class NeoForgePatcher implements ClassFileTransformer {
     static void foundMods() {
         NeoForgePatcher patcher = baked;
         if (patcher == null) return;
-        patcher.pending.removeAll(Set.of(NESTED_JARS, FABRIC_DISCOVERER));
+        patcher.pending.removeAll(Set.of(NESTED_JARS, FABRIC_DISCOVERER, SERVICES, MODS_FOLDER));
         if (patcher.pending.isEmpty()) patcher.instrumentation.removeTransformer(patcher);
     }
 
@@ -126,6 +129,8 @@ final class NeoForgePatcher implements ClassFileTransformer {
                 case WINDOW_HANDLER -> NeoForgePatches.patchWindowHandler(classfileBuffer);
                 case NESTED_JARS -> ModSearchPatches.patchLocator(classfileBuffer, true);
                 case FABRIC_LOCATOR -> ModSearchPatches.patchLocator(classfileBuffer, false);
+                case SERVICES -> ModSearchPatches.patchServices(classfileBuffer);
+                case MODS_FOLDER -> ModSearchPatches.patchModsFolder(classfileBuffer);
                 case FABRIC_DISCOVERER -> ModSearchPatches.patchFabricDiscoverer(classfileBuffer);
                 case MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO -> NeoForgePatches.patchMixin(className, classfileBuffer);
                 default -> NeoForgePatches.patchClassLoader(classfileBuffer);

@@ -43,6 +43,11 @@ final class NeoForgeBakeFiles {
         return dir.resolve(side + "-jars");
     }
 
+    /** The jars of a loader that runs as a guest in NeoForge's game, and of its mods. */
+    Path guest(String loader) {
+        return dir.resolve(side + "-" + loader);
+    }
+
     /**
      * Why ModLauncher refuses a class: client-only classes on a server (FML's {@code RuntimeDistCleaner}), mixin
      * classes (Mixin), or a transformer failure.

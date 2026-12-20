@@ -154,7 +154,7 @@ public record ModList(Map<String, Stamp> folder, List<Entry> entries) {
         String separator = "\n";
 
         for (Map.Entry<String, Stamp> file : folder.entrySet()) {
-            text.append(separator).append("{\"name\": ").append(quoted(file.getKey())).append(", \"size\": ").append(file.getValue().size)
+            text.append(separator).append("{\"name\": ").append(Json.quoted(file.getKey())).append(", \"size\": ").append(file.getValue().size)
                     .append(", \"modified\": ").append(file.getValue().modified).append('}');
             separator = ",\n";
         }
@@ -163,17 +163,17 @@ public record ModList(Map<String, Stamp> folder, List<Entry> entries) {
         separator = "\n";
 
         for (Entry entry : entries) {
-            text.append(separator).append("{\"loader\": ").append(quoted(entry.loader)).append(", \"jar\": ").append(quoted(entry.jar));
-            if (!entry.file.equals(entry.jar)) text.append(", \"file\": ").append(quoted(entry.file));
+            text.append(separator).append("{\"loader\": ").append(Json.quoted(entry.loader)).append(", \"jar\": ").append(Json.quoted(entry.jar));
+            if (!entry.file.equals(entry.jar)) text.append(", \"file\": ").append(Json.quoted(entry.file));
 
             if (!entry.mods.isEmpty()) {
                 text.append(", \"mods\": [").append(String.join(", ", entry.mods.stream()
-                        .map(mod -> "{\"id\": " + quoted(mod.id) + ", \"version\": " + quoted(mod.version) + "}").toList())).append(']');
+                        .map(mod -> "{\"id\": " + Json.quoted(mod.id) + ", \"version\": " + Json.quoted(mod.version) + "}").toList())).append(']');
             }
 
             if (!entry.start.isEmpty()) {
                 text.append(", \"start\": {").append(String.join(", ", entry.start.entrySet().stream()
-                        .map(start -> quoted(start.getKey()) + ": " + quoted(start.getValue())).toList())).append('}');
+                        .map(start -> Json.quoted(start.getKey()) + ": " + quoted(start.getValue())).toList())).append('}');
             }
 
             if (!entry.loaded) text.append(", \"loaded\": false");
@@ -185,22 +185,6 @@ public record ModList(Map<String, Stamp> folder, List<Entry> entries) {
     }
 
     private static String quoted(Collection<String> values) {
-        return "[" + String.join(", ", values.stream().map(ModList::quoted).toList()) + "]";
-    }
-
-    private static String quoted(String value) {
-        StringBuilder text = new StringBuilder("\"");
-
-        for (char c : value.toCharArray()) {
-            if (c == '"' || c == '\\') {
-                text.append('\\').append(c);
-            } else if (c < 0x20) {
-                text.append(String.format("\\u%04x", (int) c));
-            } else {
-                text.append(c);
-            }
-        }
-
-        return text.append('"').toString();
+        return "[" + String.join(", ", values.stream().map(Json::quoted).toList()) + "]";
     }
 }

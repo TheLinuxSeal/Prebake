@@ -131,9 +131,23 @@ public final class Hooks {
             Runtime.getRuntime().halt(status); // not exit: no shutdown hooks of a game that never started
         }
 
-        if (mode == Mode.BAKED && bakedClasses != null && !mixinStarted.get()) {
-            startMixin(layer.findLoader("minecraft")); // no game class came before Minecraft's main class
+        if (mode == Mode.BAKED && bakedClasses != null) {
+            if (!mixinStarted.get()) startMixin(layer.findLoader("minecraft")); // no game class came before Minecraft's main class
+            ModSearch.beforeGame();
         }
+    }
+
+    /**
+     * For a mod that decides when the mods of other loaders start ({@code loader_mixer}), by reflection: whether Prebake
+     * runs those loaders in this launch.
+     */
+    public static boolean hasGuests() {
+        return ModSearch.runsGuests();
+    }
+
+    /** @param game Minecraft's main object, or null */
+    public static void startGuests(Object game) {
+        ModSearch.startGuests(game);
     }
 
     /**
@@ -146,6 +160,7 @@ public final class Hooks {
      */
     private static void startMixin(ClassLoader gameLoader) {
         if (mixinStarted.get() || !mixinStarted.compareAndSet(false, true)) return;
+        ModSearch.loadGuests(gameLoader); // the plugins can ask for mods
         setUpMixinPlugins(gameLoader);
     }
 

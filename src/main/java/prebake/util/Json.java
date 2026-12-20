@@ -42,6 +42,33 @@ public final class Json {
         return get(node, key) instanceof List<?> l ? l : List.of();
     }
 
+    /** The text for a value as {@link #parse} returns it. */
+    public static String text(Object value) {
+        return switch (value) {
+            case Map<?, ?> map -> "{" + String.join(", ", map.entrySet().stream().map(e -> quoted((String) e.getKey()) + ": " + text(e.getValue())).toList()) + "}";
+            case List<?> list -> "[" + String.join(", ", list.stream().map(Json::text).toList()) + "]";
+            case String text -> quoted(text);
+            case null, default -> String.valueOf(value);
+        };
+    }
+
+    /** Also a string in TOML. */
+    public static String quoted(String value) {
+        StringBuilder text = new StringBuilder("\"");
+
+        for (char c : value.toCharArray()) {
+            if (c == '"' || c == '\\') {
+                text.append('\\').append(c);
+            } else if (c < 0x20 || c == 0x7f) {
+                text.append(String.format("\\u%04x", (int) c));
+            } else {
+                text.append(c);
+            }
+        }
+
+        return text.append('"').toString();
+    }
+
     private Object value() {
         if (pos >= text.length()) throw error("unexpected end");
 

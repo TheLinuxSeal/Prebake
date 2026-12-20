@@ -97,6 +97,39 @@ final class ModSearchPatches {
                 });
     }
 
+    /**
+     * For FML's class that looks for jars with services for the loader in the mods folder: its methods
+     * {@code List<NamedPath> candidates(Path gameDirectory, ...)} return {@code ModSearch.services({result, gameDirectory})}.
+     */
+    static byte[] patchServices(byte[] classFile) {
+        return patch(classFile, 2, (name, descriptor, visitor) -> !name.equals("candidates") || !descriptor.startsWith("(Ljava/nio/file/Path;") ? null
+                : new MethodVisitor(Opcodes.ASM9, visitor) {
+                    @Override
+                    public void visitInsn(int opcode) {
+                        if (opcode == Opcodes.ARETURN) {
+                            callWithResult(this, "services", 2, i -> super.visitVarInsn(Opcodes.ALOAD, i));
+                            visitTypeInsn(Opcodes.CHECKCAST, "java/util/List");
+                            super.visitInsn(Opcodes.SWAP);
+                            super.visitInsn(Opcodes.POP); // the old result
+                        }
+
+                        super.visitInsn(opcode);
+                    }
+                });
+    }
+
+    /** For FML's class that reads the mods folder: {@code findCandidates(context, pipeline)} starts with {@code ModSearch.modsFolder({context})}. */
+    static byte[] patchModsFolder(byte[] classFile) {
+        return patch(classFile, 1, (name, descriptor, visitor) -> !name.equals("findCandidates") ? null : new MethodVisitor(Opcodes.ASM9, visitor) {
+            @Override
+            public void visitCode() {
+                super.visitCode();
+                call(this, "modsFolder", 1, i -> visitVarInsn(Opcodes.ALOAD, 1));
+                visitInsn(Opcodes.POP);
+            }
+        });
+    }
+
     private interface Methods {
         /** What changes the method, or null to keep it. */
         MethodVisitor visit(String name, String descriptor, MethodVisitor visitor);

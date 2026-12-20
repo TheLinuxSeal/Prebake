@@ -8,11 +8,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -25,14 +29,19 @@ import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 
 import cpw.mods.jarhandling.JarContents;
+import cpw.mods.modlauncher.api.NamedPath;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.fml.loading.ModDirTransformerDiscoverer;
 import net.neoforged.fml.loading.moddiscovery.locators.JarInJarDependencyLocator;
+import net.neoforged.fml.loading.moddiscovery.locators.ModsFolderLocator;
+import net.neoforged.neoforgespi.ILaunchContext;
 import net.neoforged.neoforgespi.language.IModInfo;
 import net.neoforged.neoforgespi.locating.IDiscoveryPipeline;
 import net.neoforged.neoforgespi.locating.IModFile;
 import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
 import org.sinytra.connector.locator.FabricModsDiscoverer;
+import prebake.modlist.BaseLoader;
 import prebake.modlist.ModList;
 
 /**
@@ -64,6 +73,7 @@ class ModSearchTest {
     void reset() {
         Hooks.setUp(null, null, null, null);
         System.clearProperty(ModSearch.PROPERTY);
+        System.clearProperty(ModSearch.GUESTS_PROPERTY);
     }
 
     @Test
@@ -162,6 +172,108 @@ class ModSearchTest {
         assertEquals(List.of(false, true, true, true), ModList.read(bake.resolve("client-mods.json")).entries().stream().map(ModList.Entry::loaded).toList());
     }
 
+    /** The original Fabric Loader starts the mods, so neither Connector nor the mods that it converted are for NeoForge. */
+    @Test
+    void hidesWhatAGuestTakesCareOf() throws Exception {
+        Files.writeString(game.resolve("mods/connector.jar"), "x");
+        ModList.Builder list = new ModList.Builder(game);
+        list.add(new ModList.Entry("neoforge", "mods/connector.jar!/mod.jar", "copies/mod.jar", List.of(new ModList.Mod("connector", "2")), Map.of(), true));
+        list.add(new ModList.Entry("fabric", "mods/fabric-b.jar", "fabric-b_mapped_moj_1.21.1.jar", List.of(new ModList.Mod("b", "2")), Map.of(), true));
+        list.build(game.resolve("mods")).write(bake.resolve("client-mods.json"));
+        assertEquals(List.of("a.jar", "connector.jar", "fabric-b.jar"), services());
+
+        Files.createDirectories(bake.resolve("client-fabric"));
+        assertEquals(List.of("a.jar", "fabric-b.jar"), services());
+        assertEquals(List.of("a.jar"), modsFolder());
+
+        System.setProperty(ModSearch.GUESTS_PROPERTY, "false");
+        assertEquals(List.of("a.jar", "connector.jar", "fabric-b.jar"), services());
+        assertEquals(List.of("a.jar", "connector.jar", "fabric-b.jar"), modsFolder());
+        System.clearProperty(ModSearch.GUESTS_PROPERTY);
+
+        Files.writeString(game.resolve("mods/c.jar"), "new since the bake");
+        assertEquals(List.of("a.jar", "c.jar", "connector.jar", "fabric-b.jar"), services());
+        assertEquals(List.of("a.jar", "c.jar", "connector.jar", "fabric-b.jar"), modsFolder());
+    }
+
+    /** The jars that FML looks for services in, at the start of a baked launch. */
+    private List<String> services() throws Exception {
+        Hooks.setUp(Hooks.Mode.BAKED, bake, "client", null);
+        Class<?> discoverer = patched(ModDirTransformerDiscoverer.class, ModSearchPatches::patchServices);
+        List<?> found = (List<?>) discoverer.getMethod("candidates", Path.class, String.class).invoke(discoverer.getConstructor().newInstance(), game, "client");
+        return found.stream().map(jar -> ((NamedPath) jar).name()).toList();
+    }
+
+    /** The jars that FML then reads as mods. */
+    private static List<String> modsFolder() throws Exception {
+        Set<Path> located = new HashSet<>();
+        List<String> read = new ArrayList<>();
+        IDiscoveryPipeline pipeline = new IDiscoveryPipeline() {
+            @Override
+            public IModFile readModFile(JarContents contents, ModFileDiscoveryAttributes attributes) {
+                read.add(contents.getPrimaryPath().getFileName().toString());
+                return null;
+            }
+
+            @Override
+            public boolean addModFile(IModFile file) {
+                throw new AssertionError();
+            }
+        };
+        Class<?> locator = patched(ModsFolderLocator.class, ModSearchPatches::patchModsFolder);
+        locator.getMethod("findCandidates", ILaunchContext.class, IDiscoveryPipeline.class)
+                .invoke(locator.getConstructor().newInstance(), (ILaunchContext) located::add, pipeline);
+        return read;
+    }
+
+    @Test
+    void describesAGuestsModForNeoForge() throws Exception {
+        NeoForgeMods neoForge = new NeoForgeMods(new ModFiles(getClass().getClassLoader()), new NeoForgeBakeFiles(bake, "client"));
+        Map<String, Object> custom = new LinkedHashMap<>();
+        custom.put("modmenu", Map.of("badges", List.of("library", 1L, true)));
+        custom.put("nothing", null);
+        Map<String, byte[]> files = neoForge.metadata(new BaseLoader.GuestMod("b", "2", "B \"quoted\"", "two\nlines", "MIT", "icon.png", custom));
+        assertEquals(Set.of("META-INF/neoforge.mods.toml"), files.keySet());
+        assertEquals("""
+                modLoader = "javafml"
+                loaderVersion = "[1,)"
+                license = "MIT"
+
+                [[mods]]
+                modId = "b"
+                version = "2"
+                displayName = "B \\"quoted\\""
+                description = "two\\u000alines"
+                logoFile = "icon.png"
+
+                [modproperties.b]
+                "modmenu" = {"badges" = ["library", 1, true]}
+                """, new String(files.get("META-INF/neoforge.mods.toml"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aJarOnlyHasServicesWithAClass() {
+        Map<String, byte[]> contents = new LinkedHashMap<>();
+        contents.put("a/A.class", new byte[0]);
+        contents.put("META-INF/services/x.Service", "# made by hand\na.A # ours\nb.B\n".getBytes(StandardCharsets.UTF_8));
+        contents.put("META-INF/services/x.Other", "b.B".getBytes(StandardCharsets.UTF_8));
+        contents.put("META-INF/services/more/x.Text", "b.B".getBytes(StandardCharsets.UTF_8));
+        FabricMods.removeMissingServices(contents);
+        assertEquals(Set.of("a/A.class", "META-INF/services/x.Service", "META-INF/services/more/x.Text"), contents.keySet());
+        assertEquals("a.A\n", new String(contents.get("META-INF/services/x.Service"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void readsOtherIdsFromConnectorsSettings() throws Exception {
+        assertEquals(Map.of(), FabricMods.aliases(game));
+        Files.createDirectories(game.resolve("config"));
+        Files.writeString(game.resolve("config/connector.json"), """
+                {"version": 1, "globalModAliases": {"cloth_config": "cloth-config2", "a": ["b", "c"]}}""");
+        assertEquals(Map.of("cloth_config", Set.of("cloth-config2"), "a", Set.of("b", "c")), FabricMods.aliases(game));
+        Files.writeString(game.resolve("config/connector.json"), "{");
+        assertEquals(Map.of(), FabricMods.aliases(game));
+    }
+
     @Test
     void aModFromAnOpenedJarHasItsFileAsPath() {
         assertEquals(dir.resolve("a.jar"), ModFiles.onDisk(dir.resolve("a.jar")));
@@ -175,6 +287,8 @@ class ModSearchTest {
         assertThrows(IllegalStateException.class, () -> ModSearchPatches.patchLocator(empty.toByteArray(), true));
         assertThrows(IllegalStateException.class, () -> ModSearchPatches.patchLocator(empty.toByteArray(), false));
         assertThrows(IllegalStateException.class, () -> ModSearchPatches.patchFabricDiscoverer(empty.toByteArray()));
+        assertThrows(IllegalStateException.class, () -> ModSearchPatches.patchServices(empty.toByteArray()));
+        assertThrows(IllegalStateException.class, () -> ModSearchPatches.patchModsFolder(empty.toByteArray()));
     }
 
     /** What NeoForge and Connector find, in order. */

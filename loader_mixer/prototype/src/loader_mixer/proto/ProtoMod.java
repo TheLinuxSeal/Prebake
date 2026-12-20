@@ -57,6 +57,7 @@ public final class ProtoMod {
         NetworkRegistryAccess.loader_mixer$payloads().forEach((protocol, payloads) -> payloads.values().stream()
                 .map(p -> "payload " + protocol + " " + p.id() + " " + p.version() + " " + p.flow().map(Object::toString).orElse("both") + " optional=" + p.optional())
                 .sorted().forEach(lines::add));
+        Loaders.describe(lines);
         if (FMLEnvironment.dist.isClient()) ClientSide.describe(lines);
         try {
             Files.write(file, lines);

@@ -32,6 +32,12 @@ class JsonTest {
     }
 
     @Test
+    void writesWhatItReads() {
+        String text = "{\"a\": [1, -2.5, true, null, \"x\\\"\\\\\\u000a\\u007fé\"], \"b\": {}}";
+        assertEquals(text, Json.text(Json.parse(text)));
+    }
+
+    @Test
     void rejectsMalformedInput() {
         for (String text : List.of("", "{", "[1,]", "{\"a\" 1}", "tru", "\"unterminated", "1 2", "{\"a\":1,}", "\"\\x\"", "\"\\u12\"")) {
             assertThrows(IllegalArgumentException.class, () -> Json.parse(text), text);

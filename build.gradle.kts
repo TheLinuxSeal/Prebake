@@ -12,6 +12,7 @@ val asmVersion = providers.gradleProperty("asmVersion").get()
 val junitVersion = providers.gradleProperty("junitVersion").get()
 val graalvmSdkVersion = providers.gradleProperty("graalvmSdkVersion").get()
 val fabricApiBaseVersion = providers.gradleProperty("fabricApiBaseVersion").get()
+val slf4jVersion = providers.gradleProperty("slf4jVersion").get()
 
 repositories {
     maven("https://maven.fabricmc.net/") {
@@ -40,6 +41,7 @@ dependencies {
     testImplementation("net.fabricmc:sponge-mixin:$spongeMixinVersion") { isTransitive = false }
     // The agent's tests patch Fabric's real Knot main classes.
     testImplementation("net.fabricmc:fabric-loader:$fabricLoaderVersion") { isTransitive = false }
+    testRuntimeOnly("org.slf4j:slf4j-api:$slf4jVersion")
     testImplementation("org.ow2.asm:asm:$asmVersion")
     testImplementation("org.ow2.asm:asm-tree:$asmVersion")
     testImplementation("org.ow2.asm:asm-commons:$asmVersion")
@@ -72,8 +74,25 @@ tasks.named<JavaCompile>("compileJava22Java") {
     options.release = 22
 }
 
+// What runs in the game, next to a loader that is a guest there (prebake.modlist.GuestLoader). A bake puts this jar
+// into the game; nothing else has these classes on its class path, and they cannot use the rest of Prebake.
+val guest = sourceSets.create("guest") {
+    java.setSrcDirs(listOf("src/guest/java"))
+    compileClasspath += configurations.compileClasspath.get()
+}
+dependencies {
+    "guestCompileOnly"("org.slf4j:slf4j-api:$slf4jVersion") // the game's log
+}
+val guestJar = tasks.register<Jar>("guestJar") {
+    archiveFileName = "fabric.jar"
+    destinationDirectory = layout.buildDirectory.dir("guest/prebake/guest")
+    from(guest.output)
+}
+val guestResource = files(layout.buildDirectory.dir("guest")) { builtBy(guestJar) }
+
 tasks.jar {
     archiveFileName = "prebake.jar"
+    from(guestResource)
     into("META-INF/versions/22") { from(java22.output) }
     into("META-INF") { from("LICENSE", "NOTICE") }
     manifest {
@@ -87,6 +106,11 @@ tasks.jar {
             "Implementation-Version" to project.version,
         )
     }
+}
+
+sourceSets.test {
+    compileClasspath += guest.output
+    runtimeClasspath += guest.output + guestResource
 }
 
 tasks.test {

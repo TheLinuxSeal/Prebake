@@ -28,6 +28,11 @@ public final class ClientSide {
         return ImmediateWindowHandler::renderTick;
     }
 
+    /** Only a client has it this early. */
+    public static Object game() {
+        return Minecraft.getInstance();
+    }
+
     /** The resource manager that mod constructors saw, for Minecraft's constructor to use, or null. */
     public static ReloadableResourceManager resourceManager() {
         return resourceManager;

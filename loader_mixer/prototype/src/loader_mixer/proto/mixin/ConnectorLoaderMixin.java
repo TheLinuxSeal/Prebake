@@ -1,6 +1,14 @@
 package loader_mixer.proto.mixin;
 
+import java.util.function.Consumer;
+
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import loader_mixer.proto.ClientSide;
+import loader_mixer.proto.Guests;
 import loader_mixer.proto.Turns;
+import net.fabricmc.loader.api.FabricLoader;
+import net.neoforged.fml.loading.FMLEnvironment;
 import org.objectweb.asm.Opcodes;
 import org.sinytra.connector.mod.ConnectorLoader;
 import org.spongepowered.asm.mixin.Mixin;
@@ -19,5 +27,12 @@ abstract class ConnectorLoaderMixin {
     @Inject(method = "load", at = @At("TAIL"))
     private static void loader_mixer$after(CallbackInfo ci) {
         Turns.afterFabric();
+    }
+
+    /** If Prebake runs the original Fabric Loader, that starts its mods. Connector prepares the game for them as usual. */
+    @WrapOperation(method = "load", at = @At(value = "INVOKE", target = "Lnet/fabricmc/loader/api/FabricLoader;invokeEntrypoints(Ljava/lang/String;Ljava/lang/Class;Ljava/util/function/Consumer;)V"))
+    private static void loader_mixer$guests(FabricLoader loader, String when, Class<?> type, Consumer<?> invoker, Operation<Void> original) {
+        if (!Guests.arePresent()) original.call(loader, when, type, invoker);
+        else if (when.equals("main")) Guests.start(FMLEnvironment.dist.isClient() ? ClientSide.game() : null); // also "client" or "server"
     }
 }
