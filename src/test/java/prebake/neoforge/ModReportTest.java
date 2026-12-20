@@ -70,7 +70,6 @@ class ModReportTest {
         assertTrue(report.text().contains("Warnings: 0"), report.text());
     }
 
-    /** FML removes what is only for the other side: the jar still has it. */
     /** The library once had the method, and the addon's class calls it on itself. */
     @Test
     void findsWhatAClassNoLongerInherits() {
@@ -98,6 +97,7 @@ class ModReportTest {
         assertTrue(text.contains("uses de.author.voice.Gone, which Library 2.0 does not have"), text);
     }
 
+    /** FML removes what is only for the other side: the jar still has it. */
     @Test
     void whatIsInTheJarCounts() {
         type("library", "lib.core.Api", "java.lang.Object");

@@ -132,7 +132,7 @@ final class ModJars {
     }
 
     /** Fabric Loader also accepts raw line breaks in strings, which some mods have in their description. */
-    private static Object json(String text) {
+    static Object json(String text) {
         try {
             return Json.parse(text);
         } catch (RuntimeException e) {

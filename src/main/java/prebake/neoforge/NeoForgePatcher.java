@@ -21,6 +21,7 @@ import prebake.agent.Log;
  *       set everything up: it first calls {@link Hooks#beforeTarget}, which bakes (and exits) in the bake JVM, and
  *       sets up Mixin config plugins in a baked launch.</li>
  *   <li>in a bake, the places in Mixin where something fails, which report it to {@link MixinProblems}.</li>
+ *   <li>the places where FML and Sinytra Connector look for mods, which use the list of a bake ({@link ModSearch}).</li>
  *   <li>in a baked launch only, ModLauncher's {@code TransformingClassLoader.maybeTransformClassBytes}, which runs
  *       every game class through the transformers: it returns what {@link Hooks#classBytes} gives instead.</li>
  * </ul>
@@ -42,6 +43,10 @@ final class NeoForgePatcher implements ClassFileTransformer {
     static final String MIXIN_PROCESSOR = "org/spongepowered/asm/mixin/transformer/MixinProcessor";
     static final String MIXIN_INFO = "org/spongepowered/asm/mixin/transformer/MixinInfo";
     static final String INJECTION_INFO = "org/spongepowered/asm/mixin/injection/struct/InjectionInfo";
+    static final String NESTED_JARS = "net/neoforged/fml/loading/moddiscovery/locators/JarInJarDependencyLocator";
+    /** Sinytra Connector's, if it is installed. */
+    static final String FABRIC_LOCATOR = "org/sinytra/connector/locator/ConnectorLocator";
+    static final String FABRIC_DISCOVERER = "org/sinytra/connector/locator/FabricModsDiscoverer";
     static final String LAUNCH_HOOK = "prebake.agent.LaunchHook";
 
     static final String RUN_TARGET_DESCRIPTOR = "(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/ModuleLayer;)V";
@@ -59,6 +64,8 @@ final class NeoForgePatcher implements ClassFileTransformer {
     private final Set<String> pending = ConcurrentHashMap.newKeySet();
     private final boolean keepLogging;
     private final boolean relaunched;
+    /** The one for a baked launch. */
+    private static volatile NeoForgePatcher baked;
 
     private NeoForgePatcher(Instrumentation instrumentation, boolean keepLogging, boolean relaunched, String... classes) {
         this.instrumentation = instrumentation;
@@ -79,12 +86,12 @@ final class NeoForgePatcher implements ClassFileTransformer {
      */
     static NeoForgePatcher bake(Instrumentation instrumentation, boolean keepLogging) {
         return new NeoForgePatcher(instrumentation, keepLogging, false, LAUNCH_HANDLER, WINDOW_HANDLER,
-                MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO);
+                MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO, NESTED_JARS, FABRIC_LOCATOR, FABRIC_DISCOVERER);
     }
 
     /** For a baked launch: FML's launch handler and ModLauncher's class loader. */
     static NeoForgePatcher baked(Instrumentation instrumentation) {
-        return new NeoForgePatcher(instrumentation, false, false, LAUNCH_HANDLER, CLASS_LOADER);
+        return baked = new NeoForgePatcher(instrumentation, false, false, LAUNCH_HANDLER, CLASS_LOADER, NESTED_JARS, FABRIC_DISCOVERER);
     }
 
     /**
@@ -92,7 +99,15 @@ final class NeoForgePatcher implements ClassFileTransformer {
      * {@code keepLogging}, as for a bake.
      */
     static NeoForgePatcher relaunched(Instrumentation instrumentation, boolean keepLogging) {
-        return new NeoForgePatcher(instrumentation, keepLogging, true, BOOTSTRAP_LAUNCHER, LAUNCH_HANDLER, CLASS_LOADER);
+        return baked = new NeoForgePatcher(instrumentation, keepLogging, true, BOOTSTRAP_LAUNCHER, LAUNCH_HANDLER, CLASS_LOADER, NESTED_JARS, FABRIC_DISCOVERER);
+    }
+
+    /** Every mod is found, so no class that looks for them comes any more, such as Connector's if it is not installed. */
+    static void foundMods() {
+        NeoForgePatcher patcher = baked;
+        if (patcher == null) return;
+        patcher.pending.removeAll(Set.of(NESTED_JARS, FABRIC_DISCOVERER));
+        if (patcher.pending.isEmpty()) patcher.instrumentation.removeTransformer(patcher);
     }
 
     @Override
@@ -109,6 +124,9 @@ final class NeoForgePatcher implements ClassFileTransformer {
                         : NeoForgePatches.patchMain(classfileBuffer, LAUNCH_HOOK, "neoForge", false);
                 case LAUNCH_HANDLER -> NeoForgePatches.patchLaunchHandler(classfileBuffer, keepLogging);
                 case WINDOW_HANDLER -> NeoForgePatches.patchWindowHandler(classfileBuffer);
+                case NESTED_JARS -> ModSearchPatches.patchLocator(classfileBuffer, true);
+                case FABRIC_LOCATOR -> ModSearchPatches.patchLocator(classfileBuffer, false);
+                case FABRIC_DISCOVERER -> ModSearchPatches.patchFabricDiscoverer(classfileBuffer);
                 case MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO -> NeoForgePatches.patchMixin(className, classfileBuffer);
                 default -> NeoForgePatches.patchClassLoader(classfileBuffer);
             };

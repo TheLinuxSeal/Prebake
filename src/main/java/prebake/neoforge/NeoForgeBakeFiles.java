@@ -33,6 +33,16 @@ final class NeoForgeBakeFiles {
         return dir.resolve(side + "-bake-report.txt");
     }
 
+    /** The {@link prebake.modlist.ModList}. */
+    Path modList() {
+        return dir.resolve(side + "-mods.json");
+    }
+
+    /** Copies of the jars that NeoForge loads from inside other jars. */
+    Path jars() {
+        return dir.resolve(side + "-jars");
+    }
+
     /**
      * Why ModLauncher refuses a class: client-only classes on a server (FML's {@code RuntimeDistCleaner}), mixin
      * classes (Mixin), or a transformer failure.

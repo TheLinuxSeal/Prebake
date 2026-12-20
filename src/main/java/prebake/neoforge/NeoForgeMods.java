@@ -1,0 +1,168 @@
+package prebake.neoforge;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.HexFormat;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+
+import prebake.agent.Log;
+import prebake.modlist.LoaderPlugin;
+import prebake.modlist.ModList;
+
+/**
+ * NeoForge's part of the {@link ModList}. NeoForge reads every jar that is inside a mod into memory at each launch, and
+ * the jars in those, to choose one version of each. A bake notes which ones it takes and unpacks them, so that a baked
+ * launch only opens these files.
+ */
+final class NeoForgeMods implements LoaderPlugin {
+    static final String LOADER = "neoforge";
+
+    final ModFiles files;
+    private final NeoForgeBakeFiles bake;
+
+    /** While baking: the mods whose inner jars were looked for, and what was taken from them, in order. */
+    private final Set<Object> outer = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final List<Object> outerInOrder = new ArrayList<>(), taken = new ArrayList<>();
+    private final Map<Object, Inside> nested = new IdentityHashMap<>();
+    private final Set<Path> copies = new HashSet<>();
+
+    private record Inside(Object outer, Path path) {
+    }
+
+    NeoForgeMods(ModFiles files, NeoForgeBakeFiles bake) {
+        this.files = files;
+        this.bake = bake;
+    }
+
+    Object record(List<?> mods, Object pipeline) {
+        for (Object mod : mods) if (outer.add(mod)) outerInOrder.add(mod);
+        return files.recording(pipeline, taken::add);
+    }
+
+    void opened(Object result, Object outer, Path path) {
+        if (result instanceof Optional<?> file && file.isPresent()) nested.put(file.get(), new Inside(outer, path));
+    }
+
+    @Override
+    public void describe(ModList.Builder list) throws IOException, ReflectiveOperationException {
+        Set<Object> all = new LinkedHashSet<>(outerInOrder);
+        all.addAll(taken);
+        Set<Object> loaded = files.loaded();
+
+        for (Object file : all) {
+            String jar = jar(file, list), copy = nested.containsKey(file) ? list.path(unpack(nested.get(file))) : jar;
+            List<String> classes = files.modClasses(file, bake.side);
+            List<ModList.Mod> mods = files.mods(file);
+            list.add(new ModList.Entry(LOADER, jar, copy, mods, classes.isEmpty() ? Map.of() : Map.of("mod", classes), mods.isEmpty() || loaded.contains(file)));
+        }
+    }
+
+    private String jar(Object file, ModList.Builder list) throws ReflectiveOperationException {
+        Inside inside = nested.get(file);
+        return inside == null ? list.path(files.path(file)) : jar(inside.outer, list) + ModList.INSIDE + relative(inside.path);
+    }
+
+    private static String relative(Path path) {
+        String text = path.toString().replace('\\', '/');
+        return text.startsWith("/") ? text.substring(1) : text;
+    }
+
+    /** The file name stays as it is: NeoForge takes a library's name and version from it. */
+    private Path unpack(Inside inside) throws IOException, ReflectiveOperationException {
+        byte[] bytes = Files.readAllBytes(files.resource(inside.outer, inside.path.toString()));
+        Path folder = bake.jars().resolve("jar-" + hash(bytes)), copy = folder.resolve(inside.path.getFileName().toString());
+        copies.add(folder);
+        if (Files.exists(copy) && Files.size(copy) == bytes.length) return copy;
+
+        Files.createDirectories(folder);
+        Path temp = folder.resolve("copy.tmp");
+        Files.write(temp, bytes);
+        return Files.move(temp, copy, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    private static String hash(byte[] bytes) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes), 0, 8);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Copies that only an older bake used. Windows keeps the ones that a running game has open. */
+    void deleteOldCopies() throws IOException {
+        if (!Files.isDirectory(bake.jars())) return;
+
+        try (Stream<Path> folders = Files.list(bake.jars())) {
+            for (Path folder : folders.filter(folder -> !copies.contains(folder)).toList()) {
+                try (Stream<Path> jars = Files.list(folder)) {
+                    for (Path jar : jars.toList()) Files.delete(jar);
+                    Files.delete(folder);
+                } catch (IOException e) {
+                    Log.warn("cannot delete " + folder + ", which is not needed any more", e);
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds what NeoForge took from these mods while baking, and returns true. Returns false, and does nothing, if one of
+     * the mods was not there then.
+     */
+    boolean giveBack(ModList list, List<?> mods, Object pipeline) throws ReflectiveOperationException {
+        Map<String, String> jars = new HashMap<>();
+        for (ModList.Entry entry : list.entries()) if (entry.loader().equals(LOADER)) jars.put(entry.file(), entry.jar());
+        Map<String, Object> known = new HashMap<>();
+
+        for (Object mod : mods) {
+            String jar = jars.get(ModList.path(files.gameDir(), files.path(mod)));
+            if (jar == null) return false;
+            known.put(jar, mod);
+        }
+
+        List<ModList.Entry> wanted = list.entries().stream().filter(entry -> entry.loader().equals(LOADER) && isInside(entry.jar(), known.keySet())).toList();
+        List<Object> contents = wanted.parallelStream().map(entry -> files.open(files.gameDir().resolve(entry.file()))).toList();
+        Map<String, Integer> index = new HashMap<>();
+        for (int i = 0; i < wanted.size(); i++) index.put(wanted.get(i).jar(), i);
+
+        for (ModList.Entry entry : wanted) {
+            if (read(entry.jar(), index, contents, known, pipeline) == null) return false;
+        }
+
+        for (ModList.Entry entry : wanted) files.add(pipeline, known.get(entry.jar()));
+        return true;
+    }
+
+    private static boolean isInside(String jar, Set<String> outer) {
+        for (int end = jar.lastIndexOf(ModList.INSIDE); end >= 0; end = jar.lastIndexOf(ModList.INSIDE, end - 1)) {
+            if (outer.contains(jar.substring(0, end))) return true;
+        }
+
+        return false;
+    }
+
+    /** Outer jars first, which FML names as the parent. One of those may not have been taken, so it is not there. */
+    private Object read(String jar, Map<String, Integer> index, List<Object> contents, Map<String, Object> known, Object pipeline)
+            throws ReflectiveOperationException {
+        Object file = known.get(jar);
+        if (file != null || !index.containsKey(jar)) return file;
+        int inside = jar.lastIndexOf(ModList.INSIDE);
+        Object outer = inside < 0 ? null : read(jar.substring(0, inside), index, contents, known, pipeline);
+        file = files.read(pipeline, contents.get(index.get(jar)), outer);
+        if (file != null) known.put(jar, file);
+        return file;
+    }
+}
