@@ -259,9 +259,29 @@ Time before Minecraft starts, in baked launches without and with the list (measu
 The game is the same: equal registries, block items, listeners and network messages, also with a world, and with
 Fabric builds in place of NeoForge mods that are inside other jars. The copies take 134 MB on disk.
 
-**What is left of the 4.3 s** (measured, one profile): about 1.2 s is Java working out which of the 270 mod modules can
-see each other, which is the same for every launch. Connector takes about 0.7 s, and opening the jars in the mods folder
-0.25 s. `start` isn't used yet: NeoForge and Connector still start the mods themselves.
+`start` isn't used yet: NeoForge and Connector still start the mods themselves.
+
+### Connecting the modules
+
+NeoForge makes a Java module of every jar, and Java works out which can see each other. Mods are automatic modules, which
+see all others, so there is nothing to work out. But Java 21 checks it for every combination of three modules: 1.03 s for
+the 270 of the Create pack (measured, one launch). **Built:** in a baked launch, Prebake patches the two loops in
+`java.lang.module.Resolver`, so that Java leaves out automatic modules that already see everything, and compares the
+packages of all modules once instead of once per module. That makes it 0.09 s. Java 25 has
+the first part built in, and the rest made no difference there, so Prebake only patches older versions.
+
+| Minecraft starts after | Before | After | Title screen |
+|---|---|---|---|
+| Create pack, 103 jars (7 launches each) | 4.2 s | 3.8 s | 0.9 s earlier |
+| The same on four cores (3 each) | 4.6 s | 3.7 s | 0.6 s earlier |
+| Dedicated server, 93 jars (3 each) | 3.2 s | 2.9 s | |
+
+That is less than the 0.9 s of the step itself, probably because Java's collections get fast in that loop, and what comes
+after it now starts with them cold. The result is the same: all 110,162 connections between modules are equal, and so is a
+loaded world.
+
+**What is left of the 3.8 s:** Connector takes about 0.7 s, and opening the jars in the mods folder 0.25 s (measured, one
+profile).
 
 ### The bake report
 
@@ -453,7 +473,7 @@ Each step leaves a working game, and the early ones decide whether the later one
 | 2 | **Done.** New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
 | 3 | **Done.** Log every on-demand registration | We know how often real packs need it. Result: rarely, see [below](#how-often-it-matters) |
 | 4 | **Done.** [Bake report](#the-bake-report): failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
-| 5 | **Started:** the [list of mods](#the-list-of-mods). Replace NeoForge's loader at launch | Most of the 6.1 s before Minecraft starts is gone. 4.3 s are left |
+| 5 | **Started:** the [list of mods](#the-list-of-mods). Replace NeoForge's loader at launch | Most of the 6.1 s before Minecraft starts is gone. 3.8 s are left |
 | 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
 | 7 | 26.x | The core is unchanged |
 
