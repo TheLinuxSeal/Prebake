@@ -217,9 +217,51 @@ At bake time:
 At launch, a small runtime loads the baked classes, answers `ModList` for NeoForge mods and `FabricLoader` for Fabric
 mods, and runs the startup steps.
 
-**Where Prebake is now:** on Fabric, its launcher already replaces Knot. On NeoForge, only the class transformations are
-taken over, and NeoForge's loader still finds and reads the mods at every launch. In one baked launch of the pack with
-eight Fabric mods, that took about 7 s before Minecraft started (measured, one run). That is the time to win.
+**Where Prebake is now:** on Fabric, its launcher already replaces Knot. On NeoForge, it takes over the class
+transformations and, with the [list of mods](#the-list-of-mods), the search for jars inside mods. The rest of NeoForge's
+loader still runs at every launch.
+
+### The list of mods
+
+The common form that every loader's mods are put in. **Built:** a NeoForge bake writes it (`client-mods.json`), one line
+for each jar:
+
+```
+{"loader": "fabric", "jar": "mods/better-nether-21.0.11.jar", "file": ".cache/connector/better-nether-21.0.11_mapped_moj_1.21.1.jar",
+ "mods": [{"id": "betternether", "version": "21.0.11"}], "start": {"main": ["org.betterx.betternether.BetterNether"], ...}}
+```
+
+| Entry | Meaning |
+|---|---|
+| `loader` | Whose mod it is |
+| `jar` | Where it comes from, also inside another jar (`mods/a.jar!/META-INF/jarjar/b.jar`) |
+| `file` | What the game loads, if that is an unpacked or converted copy |
+| `mods` | IDs and versions. None for a library |
+| `start` | The classes that start it: `@Mod` classes or entrypoints |
+| `loaded` | `false` if the loader left it out, for example the NeoForge build of a mod that is used from Fabric |
+
+The list itself knows no loader. Each has a small plugin that fills it in while baking, and gives its part back to the
+loader at launch:
+
+| Plugin | At launch |
+|---|---|
+| NeoForge | Opens the unpacked copies, instead of reading all jars inside mods to choose between them |
+| Fabric | Tells Connector which jars have Fabric mods, so it doesn't open the others. Only this plugin knows Connector |
+
+Time before Minecraft starts, in baked launches without and with the list (measured, medians):
+
+| | Without | With | In total |
+|---|---|---|---|
+| Create pack, 103 jars (5 launches each) | 6.1 s | 4.3 s | Title screen 1.5 s earlier |
+| The same on four cores (3 each) | 6.0 s | 4.9 s | 1.2 s earlier |
+| Dedicated server, 93 jars (4 each) | 4.8 s | 3.2 s | World starts loading 1.1 s earlier |
+
+The game is the same: equal registries, block items, listeners and network messages, also with a world, and with
+Fabric builds in place of NeoForge mods that are inside other jars. The copies take 134 MB on disk.
+
+**What is left of the 4.3 s** (measured, one profile): about 1.2 s is Java working out which of the 270 mod modules can
+see each other, which is the same for every launch. Connector takes about 0.7 s, and opening the jars in the mods folder
+0.25 s. `start` isn't used yet: NeoForge and Connector still start the mods themselves.
 
 ### The bake report
 
@@ -354,8 +396,23 @@ transaction can both be promised the last slot. NeoForge 21.11 and 26.4 have tra
 
 ## Other loaders
 
-Each loader is a plugin that finds its mods, converts them to the common form, provides its API and lists its startup
-steps. Plugins connect to the core, not to each other.
+Each loader is a plugin that finds its mods, converts them to the [common form](#the-list-of-mods), provides its API and
+lists its startup steps. Plugins connect to the core, not to each other.
+
+**Why not run the real loaders side by side.** Fabric Loader's own part is its class loader, Knot. With two class
+loaders there would be two copies of Minecraft, which can't share blocks. The rest of Fabric Loader (finding mods,
+resolving dependencies, entrypoints) is already in Connector, as a copy of version 0.19.3. Quilt replaces Fabric instead
+of adding to it: Quilt Loader 0.30.2 has its own Knot, and 60 of its classes have the same names as classes in that copy
+(measured).
+
+What a Quilt plugin would need (untested):
+
+| Job | Fabric | Quilt |
+|---|---|---|
+| Find mods | `fabric.mod.json` | `quilt.mod.json` |
+| Convert them | Connector | Probably the same |
+| Provide the API | `FabricLoader`, Forgified Fabric API | `QuiltLoader`, and a port of Quilt's own library |
+| Start them | `main`, `client` | `init`, `client_init` |
 
 **Only one heavy loader at a time.** Forge and NeoForge both rewrite hundreds of Minecraft's classes, in different ways.
 Fabric and Quilt leave Minecraft almost alone, so they can sit on top.
@@ -396,7 +453,7 @@ Each step leaves a working game, and the early ones decide whether the later one
 | 2 | **Done.** New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
 | 3 | **Done.** Log every on-demand registration | We know how often real packs need it. Result: rarely, see [below](#how-often-it-matters) |
 | 4 | **Done.** [Bake report](#the-bake-report): failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
-| 5 | Replace NeoForge's loader at launch | Most of the 7 s is gone |
+| 5 | **Started:** the [list of mods](#the-list-of-mods). Replace NeoForge's loader at launch | Most of the 6.1 s before Minecraft starts is gone. 4.3 s are left |
 | 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
 | 7 | 26.x | The core is unchanged |
 
