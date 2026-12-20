@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.lang.reflect.InvocationTargetException;
@@ -126,6 +127,87 @@ class NeoForgePatcherTest {
         Class<?> handler = define(WINDOW, NeoForgePatches.patchWindowHandler(windowHandler()));
         handler.getMethod("load", String.class, String[].class).invoke(null, "forgeclient", new String[0]);
         assertEquals(NeoForgePatcher.BAKE_LAUNCH_TARGET, handler.getField("target").get(null));
+    }
+
+    /** Mixin's own classes, of the version the tests run with. */
+    @Test
+    void patchedMixinClassesLink() throws Exception {
+        for (String name : List.of(NeoForgePatcher.MIXIN_PROCESSOR, NeoForgePatcher.MIXIN_INFO, NeoForgePatcher.INJECTION_INFO)) {
+            byte[] original;
+
+            try (InputStream in = getClass().getResourceAsStream("/" + name + ".class")) {
+                original = in.readAllBytes();
+            }
+
+            byte[] bytes = NeoForgePatches.patchMixin(name, original);
+            String className = name.replace('/', '.');
+            Class<?> patched = Class.forName(className, false, new ClassLoader(getClass().getClassLoader()) {
+                @Override
+                protected Class<?> loadClass(String wanted, boolean resolve) throws ClassNotFoundException {
+                    if (!wanted.equals(className)) return super.loadClass(wanted, resolve);
+                    Class<?> loaded = findLoadedClass(wanted);
+                    return loaded != null ? loaded : defineClass(wanted, bytes, 0, bytes.length);
+                }
+            });
+            assertTrue(patched.getClassLoader() != getClass().getClassLoader());
+            assertTrue(patched.getDeclaredMethods().length > 0); // this links, and so verifies, the class
+        }
+    }
+
+    @Test
+    void mixinProblemsAreNoted() {
+        MixinProblems.clear();
+        MixinProblems.injected(new Object[] {new FakeInjectionInfo(), 1, 1});
+        assertEquals(List.of(), MixinProblems.all());
+
+        MixinProblems.injected(new Object[] {new FakeInjectionInfo(), 0, 0});
+        MixinProblems.injected(new Object[] {new FakeInjectionInfo(), 0, 0}); // a class can be transformed more than once
+        MixinProblems.injected(new Object[] {new FakeInjectionInfo(), 0, 1});
+        MixinProblems.noTarget(new Object[] {new FakeMixin(), "@Mixin target a.Gone was not found mod.mixins.json:AMixin"});
+        assertEquals(List.of(
+                new MixinProblems.Problem(MixinProblems.Kind.NO_PLACE, "mod.AMixin", "a.Target", "Fake onTick"),
+                new MixinProblems.Problem(MixinProblems.Kind.BREAKS_CLASS, "mod.AMixin", "a.Target", "Fake onTick"),
+                new MixinProblems.Problem(MixinProblems.Kind.NO_TARGET, "mod.AMixin", "a.Gone",
+                        "@Mixin target a.Gone was not found mod.mixins.json:AMixin")), MixinProblems.all());
+        MixinProblems.clear();
+    }
+
+    @Test
+    void mixinMessagesAreShortened() {
+        assertEquals("could not find any targets matching 'draw*(PoseStack, int, float[])' in a/Layer.", MixinProblems.brief(
+                "could not find any targets matching 'draw*(Lcom/mojang/PoseStack;I[F)V' in a/Layer. No refMap loaded. [INJECT_PREPARE Applicator Phase -> "
+                + "a.mixins.json:AMixin from mod a -> Prepare Injections -> handler$a(Lb/C;)V -> Validate Targets]"));
+        assertEquals("cannot overwrite method in a.B (it is final)", MixinProblems.brief(
+                "cannot overwrite method in a.B (it is final) [ -> MAIN Applicator Phase -> a.mixins.json:AMixin -> Apply Methods]"));
+        assertEquals("ClassMetadataNotFoundException whilst transforming the mixin class: gone.Type", MixinProblems.message(new RuntimeException(
+                "ClassMetadataNotFoundException whilst transforming the mixin class: [MAIN Applicator Phase -> a.mixins.json:AMixin]", new RuntimeException("gone.Type"))));
+    }
+
+    /** The methods that {@link MixinProblems} calls on Mixin's {@code InjectionInfo}, {@code MixinTargetContext} and {@code MixinInfo}. */
+    public static final class FakeInjectionInfo {
+        public FakeContext getMixin() {
+            return new FakeContext();
+        }
+
+        public String getMethodName() {
+            return "onTick";
+        }
+    }
+
+    public static final class FakeContext {
+        public FakeMixin getMixin() {
+            return new FakeMixin();
+        }
+
+        public String getTargetClassRef() {
+            return "a/Target";
+        }
+    }
+
+    public static final class FakeMixin {
+        public String getClassName() {
+            return "mod.AMixin";
+        }
     }
 
     @Test

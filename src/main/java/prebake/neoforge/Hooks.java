@@ -43,6 +43,11 @@ public final class Hooks {
         Hooks.instrumentation = instrumentation;
     }
 
+    /** For reflection on a class in a module layer. Not needed, and not possible, outside of a launch. */
+    static void openTo(Class<?> type) {
+        if (instrumentation != null) NeoForgeBake.openTo(instrumentation, type);
+    }
+
     static void recordFor(String fingerprint) {
         recordFor = fingerprint;
     }
@@ -167,6 +172,7 @@ public final class Hooks {
     }
 
     static void patchFailed(String className, Throwable error) {
-        Log.warn("cannot patch " + className + "; NeoForge starts as usual", error);
+        Log.warn("cannot patch " + className + (className.startsWith("org/spongepowered/")
+                ? "; the bake report leaves out mixins that fail" : "; NeoForge starts as usual"), error);
     }
 }

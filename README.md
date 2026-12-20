@@ -154,6 +154,22 @@ NeoForge (see below), so on Java 21 a client skips the hidden start. Later ones 
 and module path, the Minecraft and NeoForge jars in `libraries/`, the mods folder, its `--fml.*` arguments and
 `config/fml.toml`. `--force-rebake` and the options above work the same.
 
+**Bake report.** Every bake also checks if the mods fit together, and writes `client-bake-report.txt` or
+`server-bake-report.txt` into the bake directory (`.prebake`), sorted by mod:
+- **Errors:** a mixin that fails and takes its class with it. The game stops when it needs that class.
+- **Warnings:** classes, methods and fields that a mod uses, but that the installed version of the game or of another
+  mod doesn't have, and mixins for classes that don't exist. Some of that code never runs, so not each one matters.
+- **What the loader found**, such as versions that don't fit, and mods that are installed twice.
+
+For example, from a pack that starts without any error:
+
+```
+Applied Create 1.1.8 (NeoForge, appliedcreate-1.21.1-1.1.8.jar)
+- uses com.simibubi.create.foundation.utility.BlockHelper.prepareBlockEntityData(BlockState, BlockEntity), which Create 6.0.10 does not have (in MEBlueprintCannonBlockEntity)
+```
+
+The report can't see everything: code that a mod only reaches by name, or that runs in the wrong order.
+
 How it differs from Fabric: the baked game is NeoForge's own launch. The bake runs every game, NeoForge and mod
 class through ModLauncher's real transformers (Mixin, access transformers, coremods, removal of other-side code)
 just before NeoForge would start Minecraft. In a baked launch the agent patches ModLauncher's class loader to take
