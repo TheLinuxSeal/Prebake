@@ -154,13 +154,20 @@ final class NeoForgeMods implements LoaderPlugin {
         return false;
     }
 
-    /** Outer jars first, which FML names as the parent. One of those may not have been taken, so it is not there. */
+    /**
+     * Outer jars first, as FML wants to know the parent. One may not be in the list, because NeoForge took another version of
+     * it. Then the next one around it is the parent: without any, FML does not accept a library.
+     */
     private Object read(String jar, Map<String, Integer> index, List<Object> contents, Map<String, Object> known, Object pipeline)
             throws ReflectiveOperationException {
         Object file = known.get(jar);
         if (file != null || !index.containsKey(jar)) return file;
-        int inside = jar.lastIndexOf(ModList.INSIDE);
-        Object outer = inside < 0 ? null : read(jar.substring(0, inside), index, contents, known, pipeline);
+        Object outer = null;
+
+        for (int end = jar.lastIndexOf(ModList.INSIDE); outer == null && end >= 0; end = jar.lastIndexOf(ModList.INSIDE, end - 1)) {
+            outer = read(jar.substring(0, end), index, contents, known, pipeline);
+        }
+
         file = files.read(pipeline, contents.get(index.get(jar)), outer);
         if (file != null) known.put(jar, file);
         return file;
