@@ -20,6 +20,7 @@ import prebake.agent.Log;
  *   <li>FML's {@code CommonLaunchHandler.runTarget}, which starts Minecraft's main class once ModLauncher and FML have
  *       set everything up: it first calls {@link Hooks#beforeTarget}, which bakes (and exits) in the bake JVM, and
  *       sets up Mixin config plugins in a baked launch.</li>
+ *   <li>in a bake, the places in Mixin where something fails, which report it to {@link MixinProblems}.</li>
  *   <li>in a baked launch only, ModLauncher's {@code TransformingClassLoader.maybeTransformClassBytes}, which runs
  *       every game class through the transformers: it returns what {@link Hooks#classBytes} gives instead.</li>
  * </ul>
@@ -38,6 +39,9 @@ final class NeoForgePatcher implements ClassFileTransformer {
     static final String LAUNCH_HANDLER = "net/neoforged/fml/loading/targets/CommonLaunchHandler";
     static final String CLASS_LOADER = "cpw/mods/modlauncher/TransformingClassLoader";
     static final String WINDOW_HANDLER = "net/neoforged/fml/loading/ImmediateWindowHandler";
+    static final String MIXIN_PROCESSOR = "org/spongepowered/asm/mixin/transformer/MixinProcessor";
+    static final String MIXIN_INFO = "org/spongepowered/asm/mixin/transformer/MixinInfo";
+    static final String INJECTION_INFO = "org/spongepowered/asm/mixin/injection/struct/InjectionInfo";
     static final String LAUNCH_HOOK = "prebake.agent.LaunchHook";
 
     static final String RUN_TARGET_DESCRIPTOR = "(Ljava/lang/String;[Ljava/lang/String;Ljava/lang/ModuleLayer;)V";
@@ -69,12 +73,13 @@ final class NeoForgePatcher implements ClassFileTransformer {
     }
 
     /**
-     * For a bake: FML's launch handler, and its early window handler, so that a client bake opens no window. With
+     * For a bake: FML's launch handler, its early window handler, so that a client bake opens no window, and Mixin. With
      * {@code keepLogging}, FML keeps the logging configuration the JVM started with, instead of putting its own in
      * place before Minecraft starts (which rotates the game's log files).
      */
     static NeoForgePatcher bake(Instrumentation instrumentation, boolean keepLogging) {
-        return new NeoForgePatcher(instrumentation, keepLogging, false, LAUNCH_HANDLER, WINDOW_HANDLER);
+        return new NeoForgePatcher(instrumentation, keepLogging, false, LAUNCH_HANDLER, WINDOW_HANDLER,
+                MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO);
     }
 
     /** For a baked launch: FML's launch handler and ModLauncher's class loader. */
@@ -104,6 +109,7 @@ final class NeoForgePatcher implements ClassFileTransformer {
                         : NeoForgePatches.patchMain(classfileBuffer, LAUNCH_HOOK, "neoForge", false);
                 case LAUNCH_HANDLER -> NeoForgePatches.patchLaunchHandler(classfileBuffer, keepLogging);
                 case WINDOW_HANDLER -> NeoForgePatches.patchWindowHandler(classfileBuffer);
+                case MIXIN_PROCESSOR, MIXIN_INFO, INJECTION_INFO -> NeoForgePatches.patchMixin(className, classfileBuffer);
                 default -> NeoForgePatches.patchClassLoader(classfileBuffer);
             };
         } catch (Throwable t) {

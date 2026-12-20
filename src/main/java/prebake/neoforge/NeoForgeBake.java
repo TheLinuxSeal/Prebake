@@ -27,6 +27,7 @@ import java.util.SortedMap;
 import java.util.SortedSet;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.ZipEntry;
@@ -59,6 +60,9 @@ final class NeoForgeBake {
     private final ClassLoader loader;
     private final Method transform;
     private final MixinAccess mixin;
+    private final LoadedMods mods;
+    private final MissingReferences references = new MissingReferences();
+    private final CompletableFuture<List<ModJars.Mod>> jars;
 
     private final SortedMap<String, byte[]> overlay = new TreeMap<>();
     private final SortedMap<String, NeoForgeBakeFiles.Rejection> rejected = new TreeMap<>();
@@ -85,6 +89,8 @@ final class NeoForgeBake {
         transform = loaderClass.getDeclaredMethod("buildTransformedClassNodeFor", String.class, String.class);
         transform.setAccessible(true);
         mixin = new MixinAccess(loader, instrumentation);
+        mods = LoadedMods.read(loader, instrumentation);
+        jars = CompletableFuture.supplyAsync(() -> ModJars.read(mods.folder()));
     }
 
     /** Bakes, writes the bake to {@code dir} and returns the exit status for the bake JVM. */
@@ -101,13 +107,15 @@ final class NeoForgeBake {
             bake.keepClassesLoadedDuringBake();
 
             List<MixinPlugins.Config> configs = bake.mixin.configs();
+            ModReport modReport = bake.modReport();
             long millis = (System.nanoTime() - start) / 1_000_000;
-            bake.write(new NeoForgeBakeFiles(dir, side), configs, millis);
+            bake.write(new NeoForgeBakeFiles(dir, side), configs, modReport, millis);
 
             Log.info(String.format("baked %,d classes in %.1f s: %,d changed, %,d generated, %,d refused, %,d failed (report: %s)",
                     bake.universe.size(), millis / 1000.0, bake.overlay.size() - bake.generated.size() - bake.definedDuringBake.size(),
                     bake.generated.size() + bake.definedDuringBake.size(), bake.rejected.size(), bake.failures.size(),
                     new NeoForgeBakeFiles(dir, side).report()));
+            if (modReport != null) Log.info(modReport.summary());
             return bake.failures.isEmpty() ? 0 : 1;
         } catch (Throwable t) {
             Log.warn("the NeoForge bake failed", t);
@@ -123,6 +131,9 @@ final class NeoForgeBake {
                 .toList();
 
         for (ResolvedModule module : modules) {
+            LoadedMods.Mod mod = mods.in(module.name());
+            boolean checkReferences = mod != null && !mod.ids().contains("minecraft") && !mod.ids().contains("neoforge");
+
             try (ModuleReader reader = module.reference().open()) {
                 List<String> entries = entries(module, reader);
                 if (entries.isEmpty()) emptyModules.add(module.name());
@@ -139,6 +150,7 @@ final class NeoForgeBake {
                     }
 
                     bakeClass(name, raw);
+                    if (checkReferences) references.addLater(module.name(), name, raw);
 
                     if (universe.size() % PROGRESS_EVERY == 0) Log.info(String.format("%,d classes", universe.size()));
                 }
@@ -331,12 +343,54 @@ final class NeoForgeBake {
         }
     }
 
-    private void write(NeoForgeBakeFiles files, List<MixinPlugins.Config> configs, long millis) throws IOException {
+    /** What does not fit together in this set of mods. */
+    /** Null if there is a problem with the report itself, which is no reason to fail the bake. */
+    private ModReport modReport() {
+        try {
+            ModReport report = new ModReport(mods, universe, jars.join(), MixinProblems.all(), mixinErrors);
+            report.findMissing(references, this::classFiles);
+            return report;
+        } catch (RuntimeException e) {
+            Log.warn("cannot check if the mods fit together; the bake is not affected", e);
+            return null;
+        }
+    }
+
+    /**
+     * The class as the game would load it, and as it is in its jar: FML removes what is only for the other side. Null if
+     * there is no such class, and empty if there is, but not how it would be: it cannot be read, or a mixin breaks it. One
+     * that the game refuses to load counts as there.
+     */
+    private List<byte[]> classFiles(String name) {
+        if (mixinErrors.containsKey(name)) return List.of();
+        List<byte[]> files = new ArrayList<>();
+        byte[] changed = overlay.get(name);
+        if (changed != null) files.add(changed);
+        String path = name.replace('.', '/') + ".class";
+
+        try (InputStream in = loader.getResourceAsStream(path)) {
+            if (in != null) files.add(in.readAllBytes());
+            if (!files.isEmpty() || universe.containsKey(name)) return files;
+
+            // Not in the game layer: FML's layers and the JDK, whose class loaders find a class, but not always its file.
+            Class<?> type = Class.forName(name, false, loader);
+
+            try (InputStream file = type.getModule().getResourceAsStream(path)) {
+                return file == null ? files : List.of(file.readAllBytes());
+            }
+        } catch (ClassNotFoundException e) {
+            return null;
+        } catch (IOException | LinkageError | RuntimeException e) {
+            return files; // it is there, but cannot be read
+        }
+    }
+
+    private void write(NeoForgeBakeFiles files, List<MixinPlugins.Config> configs, ModReport modReport, long millis) throws IOException {
         Files.createDirectories(files.dir);
         files.writeRejected(rejected);
         MixinPlugins.write(files.dir, configs);
         writeZip(files.classes(), overlay);
-        NeoForgeBakeFiles.write(files.report(), report(configs, millis));
+        NeoForgeBakeFiles.write(files.report(), report(configs, modReport, millis));
     }
 
     /** Stored, not compressed: the baked launch reads every entry, and reading is all the work it saves. */
@@ -364,8 +418,10 @@ final class NeoForgeBake {
         Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
     }
 
-    private String report(List<MixinPlugins.Config> configs, long millis) {
-        StringBuilder text = new StringBuilder();
+    private String report(List<MixinPlugins.Config> configs, ModReport modReport, long millis) {
+        StringBuilder text = new StringBuilder("Prebake bake report\n===================\n\n");
+        text.append(modReport == null ? "The mods were not checked because of an error in Prebake, which is in the log.\n" : modReport.text());
+        text.append("\nDetails of the bake\n===================\n\n");
         text.append(String.format("NeoForge bake in %.1f s%n", millis / 1000.0));
         text.append(String.format("classes in the game layer: %,d (%,d unchanged, %,d changed)%n", universe.size(), unchanged,
                 overlay.size() - generated.size() - definedDuringBake.size()));

@@ -8,6 +8,9 @@ import static prebake.neoforge.NeoForgePatcher.FUNCTION;
 import static prebake.neoforge.NeoForgePatcher.BAKE_LAUNCH_TARGET;
 import static prebake.neoforge.NeoForgePatcher.LOGGING_METHOD;
 import static prebake.neoforge.NeoForgePatcher.LOGGING_DESCRIPTOR;
+import static prebake.neoforge.NeoForgePatcher.MIXIN_PROCESSOR;
+import static prebake.neoforge.NeoForgePatcher.MIXIN_INFO;
+import static prebake.neoforge.NeoForgePatcher.INJECTION_INFO;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -256,6 +259,77 @@ final class NeoForgePatches {
         }, 0);
 
         if (!found[1]) throw new IllegalStateException("no " + TRANSFORM_METHOD + TRANSFORM_DESCRIPTOR);
+        return writer.toByteArray();
+    }
+
+    /**
+     * Makes the method where Mixin notices a problem first call a method of {@link MixinProblems}, with the values it
+     * needs as an {@code Object[]}.
+     */
+    static byte[] patchMixin(String className, byte[] classFile) {
+        return switch (className) {
+            case MIXIN_PROCESSOR -> callFirst(classFile, "handleMixinError", "(Ljava/lang/String;L", "failed", (visitor, i) ->
+                    visitor.visitVarInsn(Opcodes.ALOAD, 1 + i)); // target class or config, exception
+            case MIXIN_INFO -> callFirst(classFile, "handleTargetError", "(Ljava/lang/String;", "noTarget", (visitor, i) ->
+                    visitor.visitVarInsn(Opcodes.ALOAD, i)); // this, message
+            case INJECTION_INFO -> callFirst(classFile, "postInject", "()V", "injected", (visitor, i) -> {
+                visitor.visitVarInsn(Opcodes.ALOAD, 0);
+                if (i == 0) return;
+                visitor.visitFieldInsn(Opcodes.GETFIELD, INJECTION_INFO, i == 1 ? "injectedCallbackCount" : "requiredCallbackCount", "I");
+                visitor.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/Integer", "valueOf", "(I)Ljava/lang/Integer;", false);
+            });
+            default -> throw new IllegalArgumentException(className);
+        };
+    }
+
+    /** Pushes the hook's argument {@code index}. */
+    private interface Argument {
+        void push(MethodVisitor visitor, int index);
+    }
+
+    private static byte[] callFirst(byte[] classFile, String method, String descriptorStart, String hook, Argument argument) {
+        ClassReader reader = new ClassReader(classFile);
+        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
+        boolean[] found = new boolean[1];
+        int arguments = hook.equals("injected") ? 3 : 2;
+
+        reader.accept(new ClassVisitor(Opcodes.ASM9, writer) {
+            @Override
+            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
+                MethodVisitor visitor = super.visitMethod(access, name, descriptor, signature, exceptions);
+                if (!name.equals(method) || !descriptor.startsWith(descriptorStart) || (access & Opcodes.ACC_STATIC) != 0) return visitor;
+
+                found[0] = true;
+                return new MethodVisitor(Opcodes.ASM9, visitor) {
+                    @Override
+                    public void visitCode() {
+                        super.visitCode();
+                        loadMethod(this, MixinProblems.class.getName(), hook, Type.getType(Object[].class));
+                        visitInsn(Opcodes.ACONST_NULL);
+                        pushInt(this, 1);
+                        visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+                        visitInsn(Opcodes.DUP);
+                        pushInt(this, 0);
+                        pushInt(this, arguments);
+                        visitTypeInsn(Opcodes.ANEWARRAY, "java/lang/Object");
+
+                        for (int i = 0; i < arguments; i++) {
+                            visitInsn(Opcodes.DUP);
+                            pushInt(this, i);
+                            argument.push(this, i);
+                            visitInsn(Opcodes.AASTORE);
+                        }
+
+                        visitInsn(Opcodes.AASTORE);
+                        visitMethodInsn(Opcodes.INVOKEVIRTUAL, "java/lang/reflect/Method", "invoke",
+                                "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;", false);
+                        visitInsn(Opcodes.POP);
+                    }
+                };
+            }
+        }, 0);
+
+        if (!found[0]) throw new IllegalStateException("no " + method + descriptorStart + "...");
         return writer.toByteArray();
     }
 
