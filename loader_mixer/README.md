@@ -3,7 +3,9 @@
 A design for running NeoForge and Fabric mods together in one Minecraft, with Prebake's baking and, on Linux, a CRaC
 checkpoint. "Loader mixer" is a working name.
 
-**Built so far:** a [prototype](prototype/README.md) of the new startup order, on 1.21.1. Everything else is a design.
+**Built so far,** on 1.21.1: a [prototype](prototype/README.md) of the new startup order, the [list of mods](#the-list-of-mods),
+the [bake report](#the-bake-report), and an experiment that runs the
+[original Fabric Loader](#the-original-fabric-loader-as-a-guest) in NeoForge's game. Everything else is a design.
 
 How sure each claim is:
 - **Measured:** counted or timed on the test packs. [Measurements](#measurements) says how.
@@ -280,8 +282,9 @@ That is less than the 0.9 s of the step itself, probably because Java's collecti
 after it now starts with them cold. The result is the same: all 110,162 connections between modules are equal, and so is a
 loaded world.
 
-**What is left of the 3.8 s:** Connector takes about 0.7 s, and opening the jars in the mods folder 0.25 s (measured, one
-profile).
+**What is left of the 3.8 s:** Connector takes about 0.7 s, which the
+[original Fabric Loader](#the-original-fabric-loader-as-a-guest) saves, and opening the jars in the mods folder 0.25 s
+(measured, one profile).
 
 ### The bake report
 
@@ -419,11 +422,71 @@ transaction can both be promised the last slot. NeoForge 21.11 and 26.4 have tra
 Each loader is a plugin that finds its mods, converts them to the [common form](#the-list-of-mods), provides its API and
 lists its startup steps. Plugins connect to the core, not to each other.
 
-**Why not run the real loaders side by side.** Fabric Loader's own part is its class loader, Knot. With two class
-loaders there would be two copies of Minecraft, which can't share blocks. The rest of Fabric Loader (finding mods,
-resolving dependencies, entrypoints) is already in Connector, as a copy of version 0.19.3. Quilt replaces Fabric instead
-of adding to it: Quilt Loader 0.30.2 has its own Knot, and 60 of its classes have the same names as classes in that copy
-(measured).
+There are two kinds of loaders, each with an interface in Prebake (`prebake.modlist`):
+
+| | `BaseLoader` | `GuestLoader` |
+|---|---|---|
+| How many | Exactly one | Any number |
+| Which | NeoForge, later maybe Forge | Fabric, later maybe Quilt |
+| While baking | Says which files make a jar one of its mods | Makes its mods fit the base's game, and checks them |
+| At launch | Loads the guests' jars, and says which mods it has | Reads its mods, answers their questions, starts them |
+
+**Why only one base.** Forge and NeoForge both rewrite hundreds of Minecraft's classes, in different ways. Fabric and
+Quilt leave Minecraft almost alone, so they can sit on top.
+
+### The original Fabric Loader as a guest
+
+**Built, as an experiment:** the unmodified Fabric Loader 0.20.1 runs in NeoForge's game, instead of Connector's copy of
+version 0.19.3. Its own class loader, Knot, is left out: two class loaders would mean two copies of Minecraft, which
+can't share blocks. What's left is used as it is: reading mods, checking what they need, `FabricLoader`, entrypoints.
+
+| | While baking | In a baked launch |
+|---|---|---|
+| Connector's loader part | Finds and converts the Fabric mods | Not there |
+| Connector's part in the game | Its changes to Minecraft are baked | Still there. It also still says *when* Fabric's mods start |
+| Converted mods | Written as NeoForge mods, with a `neoforge.mods.toml` | Loaded by NeoForge like any other mod |
+| The original Fabric Loader | Tries to load the mods. If it can't, the bake leaves it out | Knows NeoForge's mods as well, and starts Fabric's |
+
+So Connector is only a tool for the bake, plus its changes to the game. This is what makes other guests possible: a Quilt
+plugin would bring its own loader in the same way.
+
+**Results** (20 December 2026, against the same bake with Connector's loader):
+
+| Test | Result |
+|---|---|
+| Create pack, 103 jars | Same content, loads a world. Minecraft starts after 3.1 s instead of 3.9 s, and the title screen comes 0.8 s earlier (4 launches each) |
+| Fabric-only content mods, 172 jars | Same content, loads a world |
+| Fabric-only add-ons, 77 jars | Same content, loads a world |
+| BetterEnd with Vanilla Backport ([issue 1957](#startup-order)) | Works, with registration on demand |
+| Dedicated server, 93 jars | Same content, and a client can join |
+
+What is different:
+- **Mods keep their real IDs.** Connector changes `numismatic-overhaul` to `numismatic_overhaul`. Mythic Metals has three
+  recipes with the wrong ID in their condition: Fabric skips them, and so does the original loader, but with Connector
+  they are tried and fail.
+- **Mods can get the game object** (`getGameInstance`), which Connector's copy refuses.
+- **The first error stops the game** and names the mod. With Connector it runs on, and ends with another error.
+- **It is stricter.** The original loader checks what every mod needs, which is how the check during the bake found that
+  mods have other IDs on each loader (`cloth_config` and `cloth-config2`). It uses Connector's list of those,
+  `globalModAliases` in `config/connector.json`.
+- The numbers of blocks and items differ, because the mods start in another order. That is fine, see
+  [known gaps](#known-gaps).
+
+**Still Connector's:** converting the mods, its changes to Minecraft, and the moment at which Fabric's mods start. So far
+it only works in baked launches, on NeoForge 21.1.
+
+To try it, with the [prototype](prototype/README.md) in the pack:
+
+```bash
+java -javaagent:prebake.jar=bake -Dprebake.fabricLoader=fabric-loader-0.20.1.jar ...
+```
+
+`-Dprebake.guests=false` starts the same bake with Connector's loader instead.
+
+### Quilt
+
+Quilt replaces Fabric instead of adding to it: 60 classes of Quilt Loader 0.30.2 have the same names as classes in
+Fabric Loader 0.19.3 (measured). So only one of the two can be there, and Quilt's would have to start Fabric's mods too.
 
 What a Quilt plugin would need (untested):
 
@@ -434,8 +497,7 @@ What a Quilt plugin would need (untested):
 | Provide the API | `FabricLoader`, Forgified Fabric API | `QuiltLoader`, and a port of Quilt's own library |
 | Start them | `main`, `client` | `init`, `client_init` |
 
-**Only one heavy loader at a time.** Forge and NeoForge both rewrite hundreds of Minecraft's classes, in different ways.
-Fabric and Quilt leave Minecraft almost alone, so they can sit on top.
+### Which are worth it
 
 Mods that each loader would add (measured, Modrinth, 19 December 2026):
 
@@ -445,7 +507,7 @@ Mods that each loader would add (measured, Modrinth, 19 December 2026):
 | 1.21.1 | 34,394 | 359 | 14 |
 | 26.2 | 16,211 | 42 | 1 |
 
-So only the NeoForge and Fabric plugins are planned. Forge would matter for 1.20.1, as the base instead of NeoForge.
+So only NeoForge and Fabric are planned. Forge would matter for 1.20.1, as the base instead of NeoForge.
 
 ## Minecraft versions
 
@@ -473,7 +535,7 @@ Each step leaves a working game, and the early ones decide whether the later one
 | 2 | **Done.** New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
 | 3 | **Done.** Log every on-demand registration | We know how often real packs need it. Result: rarely, see [below](#how-often-it-matters) |
 | 4 | **Done.** [Bake report](#the-bake-report): failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
-| 5 | **Started:** the [list of mods](#the-list-of-mods). Replace NeoForge's loader at launch | Most of the 6.1 s before Minecraft starts is gone. 3.8 s are left |
+| 5 | **Started:** the [list of mods](#the-list-of-mods), and the [original Fabric Loader](#the-original-fabric-loader-as-a-guest) instead of Connector's. Replace NeoForge's loader at launch | Most of the 6.1 s before Minecraft starts is gone. 3.1 s are left |
 | 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
 | 7 | 26.x | The core is unchanged |
 

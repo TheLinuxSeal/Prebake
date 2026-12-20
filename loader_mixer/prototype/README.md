@@ -58,11 +58,12 @@ cloth_config: uses the Fabric build (cloth-config-fabric.jar), leaves out the Ne
 |---|---|
 | `Turns` | The order: what moves in front of Fabric's mods, and what stays in NeoForge's own start |
 | `OnDemand` | Registers a mod and the mods it requires when its content is needed, and writes the log |
-| `ProtoMod` | Writes the dump |
+| `Guests` | Asks Prebake to start Fabric's mods, if it runs the [original Fabric Loader](../README.md#the-original-fabric-loader-as-a-guest) |
+| `ProtoMod`, `Loaders` | Write the dump: what is registered, and what both loaders say about the mods |
 | `choice/Setting`, `choice/Jar`, `choice/Choice` | The setting, the mods in the `mods` folder, and what to leave out |
 | `choice/ChoiceLocator` | Runs before NeoForge looks for mods, and takes the jars that are left out |
 | `choice/PlaceholderReader` | Leaves out NeoForge mods inside other jars, with Connector's own mark for such mods |
-| `mixin/ConnectorLoaderMixin` | Calls `Turns` before and after Connector starts Fabric's mods |
+| `mixin/ConnectorLoaderMixin` | Calls `Turns` before and after Fabric's mods start, and `Guests` in place of Connector's start |
 | `mixin/CommonModLoaderMixin`, `GameDataMixin` | Let NeoForge's own start skip what is done |
 | `mixin/MappedRegistryMixin`, `DeferredHolderMixin` | Notice lookups of content that isn't registered |
 | `ClientSide`, `mixin/MinecraftMixin` (client only) | Create Minecraft's resource manager before NeoForge's mods need it |
