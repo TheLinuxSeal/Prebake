@@ -10,9 +10,11 @@
     "DataPackRegistryEventAccess",
     "DeferredHolderMixin",
     "FluidHandlerCompatAccess",
+    "GameDataAccess",
     "GameDataMixin",
     "MappedRegistryMixin",
     "ModifyRegistriesEventAccess",
+    "NetworkRegistryAccess",
     "NewRegistryEventAccess",
     "RegisterEventAccess",
     "RegistryManagerAccess"

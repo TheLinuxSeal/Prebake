@@ -12,16 +12,17 @@ scripts/setup-neoforge.sh client run/client-1957 loader_mixer/prototype/crash-19
 loader_mixer/prototype/build.sh run/client-1957 run/client-1957/mods/loader-mixer-proto.jar
 ```
 
-Then start that client. `crash-delight.txt` and `crash-rocks.txt` are two more sets of mods that fail without it. What the prototype does is in the log, on lines with `[loader-mixer]`:
+Then start that client. `crash-delight.txt` and `crash-rocks.txt` are two more sets of mods that fail without it. The
+same jar works on a dedicated server. What the prototype does is in the log, on lines with `[loader-mixer]`:
 
 ```
-on demand: vanillabackport -> minecraft:entity_type, 4 entries in 0 ms, because betterend wanted vanillabackport:creaking
+on demand: vanillabackport, 160 entries, for betterend wanted minecraft:entity_type / vanillabackport:creaking
 ```
 
 | JVM argument | What it does |
 |---|---|
 | `-Dloader_mixer.off=true` | Today's order, for comparison |
-| `-Dloader_mixer.dump=<file>` | Writes registries, event and reload listeners and keys to a file, to compare two launches |
+| `-Dloader_mixer.dump=<file>` | Writes what is registered to a file, to compare two launches. Leave out the `number` lines: they change at every launch |
 
 `lookup-test/` is a small Fabric mod that asks for other mods' blocks and items while it starts, for example with
 `-Dlookup_test.ids=item/create:wrench,block/create:shaft`. `-Dlookup_test.fail=true` makes it fail.
@@ -31,12 +32,12 @@ on demand: vanillabackport -> minecraft:entity_type, 4 entries in 0 ms, because 
 | File | What it does |
 |---|---|
 | `Turns` | The order: what moves in front of Fabric's mods, and what stays in NeoForge's own start |
-| `OnDemand` | Registers one mod's content for one registry when it is needed, and writes the log |
+| `OnDemand` | Registers a mod and the mods it requires when its content is needed, and writes the log |
 | `ProtoMod` | Writes the dump |
 | `mixin/ConnectorLoaderMixin` | Calls `Turns` before and after Connector starts Fabric's mods |
 | `mixin/CommonModLoaderMixin`, `GameDataMixin` | Let NeoForge's own start skip what is done |
 | `mixin/MappedRegistryMixin`, `DeferredHolderMixin` | Notice lookups of content that isn't registered |
-| `ClientSide`, `mixin/MinecraftMixin` | Create Minecraft's resource manager before NeoForge's mods need it |
+| `ClientSide`, `mixin/MinecraftMixin` (client only) | Create Minecraft's resource manager before NeoForge's mods need it |
 | `mixin/*Access` | Open up methods of NeoForge and Connector that are not public |
 
 ## Results (19 December 2026)
@@ -55,15 +56,28 @@ NeoForge 21.1.268, Connector 2.0.0-beta.17, Java 21, on a headless machine. "Off
 Corn Delight and Ocean's Delight also need their version check turned off, because the two editions of Farmer's Delight
 count versions differently.
 
-**Mods that work either way** are unchanged: same registries, event listeners, reload listeners, keys and warnings.
+**Mods that work either way** are unchanged: same registries, block items, event listeners, network messages, reload
+listeners, keys and warnings.
 
-| Pack | Jars | Registered | On-demand registrations |
+| Pack | Jars | Registered | Mods registered on demand |
 |---|---|---|---|
 | The Create pack | 103 | 28,907 | 0 |
 | The same with Fabric-only content mods | 172 | 36,874 | 0 |
 | Fabric-only add-ons of Cobblemon, Farmer's Delight and others | 74 | 20,153 | 0 |
+| A dedicated server, mostly Create | 93 | 27,514 | 0 |
 
 The jars don't include the prototype. Both Fabric packs also load a world in both orders, with the same warnings.
+
+**Server and client.** Both of these joined, and got items of the mods:
+
+| Server | New order on | Result |
+|---|---|---|
+| 79 jars, with all rescued mods except Spanish Delight | Both sides | The items are right, although 2,413 of them had different numbers on the two sides |
+| The 93 jars without NeoVelocity, which only lets players in through a proxy | Both sides, only the server, only the client | Works in all three cases, with the same warnings |
+
+In today's order, the first server stops with three different errors. Two mods had to be left out of it. Daycare+ 1.5.1
+makes Cobblemon fail on a dedicated server, in both orders. LumyMon adds a data pack when Vanilla Backport is there, and
+that pack needs a newer Minecraft.
 
 124 Fabric-only mods were tried. In these packs, 95 of them load a world in the new order, against 91 in today's. The
 others were left out, mostly for versions that don't fit or mixins that don't work under Connector. Five of those were
@@ -72,13 +86,19 @@ tried again on their own, and failed in both orders.
 - **The first version broke GeckoLib without any error.** GeckoLib's constructor asks for Minecraft's resource manager,
   and does nothing if there is none. Mobs would have had no models. The prototype now creates it before the
   constructors. The dump lists listeners and keys since then, because comparing registries didn't show this.
-- On demand, Create's 699 items took 0.27 s, including its 643 blocks and 8 fluids, which the items needed.
+- **The first on-demand rule was too simple.** It registered only the registry that was asked for. Oritech's items then
+  failed, because they need its blocks, and Vanilla Backport's blocks kept "air" as their item, which crashed the
+  server. Now a mod registers completely, with the mods it requires ([why](../README.md#on-demand-registration)).
+- Create, Railways, ComputerCraft and Create Deco registered 5,267 entries on demand in 1 s, and the result is the same
+  as without. They register these entries at every launch, so this only moves the work.
 - The start takes as long as before (about 41 s for the Create pack). This is about correctness, not speed.
 - BetterEnd with Vanilla Backport also starts when baked by Prebake (tested with the first version).
 
 ## Not tested
 
-- A dedicated server, and joining one.
+- More than one player on a server, or a server behind a proxy.
 - More than a short look at a loaded world: no building, crafting or world generation.
 - A NeoForge mod that needs Fabric content while it registers on demand. The design starts that Fabric mod first; the
   prototype only logs the lookup.
+- What happens after an error in a NeoForge constructor. The prototype still starts Fabric's mods, which adds misleading
+  errors. A loader should stop there.

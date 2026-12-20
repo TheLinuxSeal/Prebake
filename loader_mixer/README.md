@@ -115,21 +115,35 @@ constructors up to the Fabric entrypoints than the other way round. NeoForge 21.
 - **Some constructors look for Fabric content.** Connector's own does: it gives every Fabric fluid a NeoForge fluid
   type. That has to run again after step 3.
 
+**A dedicated server** works in the new order too, and has no options or window to miss. Server and client don't need
+the same order (tested both ways).
+
 ### On-demand registration
 
-When something needs a NeoForge object that isn't registered yet, the loader registers that mod's content for that
-registry, then continues:
+When something needs a NeoForge object that isn't registered yet, the loader registers that mod, then continues:
 
 ```java
-/** Makes sure the mod that owns {@code id} has registered its content for {@code registry}. (Simplified.) */
-static void ensure(ResourceKey<? extends Registry<?>> registry, ResourceLocation id) {
-    ModContainer mod = owner(id.getNamespace());
-    if (mod == null || !done.add(new Registration(mod, registry))) return;
-    withActiveContainer(mod, () -> mod.acceptEvent(new RegisterEvent(registry, lookup(registry))));
+/** Makes sure the mod that owns {@code id}, and the mods it requires, have registered their content. (Simplified.) */
+static void ensure(ResourceLocation id) {
+    List<ModContainer> mods = withRequiredMods(id.getNamespace()); // in NeoForge's order
+    for (Registry<?> registry : neoForgesOrder()) {                // blocks come before items, and so on
+        for (ModContainer mod : mods) {
+            if (!done.add(new Registration(mod, registry))) continue;
+            withActiveContainer(mod, () -> mod.acceptEvent(new RegisterEvent(registry.key(), registry)));
+        }
+    }
 }
 ```
 
-This sends NeoForge's normal `RegisterEvent`, but to one mod and for one registry. Step 4 skips what is in `done`.
+This sends NeoForge's normal `RegisterEvent`s, but only to these mods. Step 4 skips what is in `done`. If one of these
+mods asks for another mod while it registers, that mod catches up to the point where NeoForge would be.
+
+**Why the whole mod, and not only what was asked for.** The prototype first registered only the one registry that was
+needed. That broke in two ways (both seen in tests):
+- **Content that uses other content without a lookup.** Oritech makes its items from its block objects. If the blocks
+  aren't registered, that fails, and there is no lookup that could have registered them in time.
+- **Half a mod is visible.** If the blocks are there and the items aren't, a block that is asked for its item remembers
+  "air" forever. BCLib asks every block when it starts. Vanilla Backport's creative tab then crashed the server.
 
 **Why the event, and not a hook in `DeferredRegister`.** Mods register in three ways, and a jar can use several
 (measured, of 92 jars):
@@ -185,6 +199,9 @@ because the code needs the object now. So:
   in it.
 - **Priorities.** NeoForge sends `RegisterEvent` to all mods for one priority, then the next. On demand, one mod gets
   all priorities at once, so a mod that registers late on purpose, to see others' content, sees less.
+- **Numbers.** Mods that register on demand get other numbers for their blocks and items than in NeoForge's order, and
+  a server can differ from its clients. That is fine: NeoForge sends the server's numbers when a player joins
+  (tested).
 - **Thread.** Registration normally runs on NeoForge's `modloading-sync-worker`; on demand it runs on the render thread.
 
 ## Baking
@@ -369,7 +386,6 @@ used at all today. Published packs can't show this, because their authors have a
   version of any mod can change it. The bake should run the same scan and name the mods.
 - Which other mods change the same code of NeoForge? ModernFix replaces the call that sends `RegisterEvent`, to show
   its progress. The prototype's first version failed on that; wrapping the call instead of replacing it works.
-- Does a dedicated server work with the new order?
 - **Licenses:** Prebake is Apache 2.0, like Fabric Loader and Forgified Fabric API. Connector, its adapter and
   Connector Extras are MIT. Code from these can be reused if their notices are kept. NeoForge and its loader are LGPL
   2.1: code copied from them stays under that license, so write the new runtime without copying it.

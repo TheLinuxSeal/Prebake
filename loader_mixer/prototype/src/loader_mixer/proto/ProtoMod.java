@@ -9,28 +9,31 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 
+import loader_mixer.proto.mixin.NetworkRegistryAccess;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.Block;
 import net.neoforged.bus.api.EventListener;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.event.lifecycle.FMLLoadCompleteEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.NeoForge;
 import sun.misc.Unsafe;
 
 /**
  * Writes what is registered once loading is done, to compare launches: {@code -Dloader_mixer.dump=<file>}. Besides
- * registries: event listeners, and on a client reload listeners and keys. A mod that skips part of its setup shows here.
+ * registries: the number of each entry, the item of each block, event listeners, network messages, and on a client
+ * reload listeners and keys. A mod that skips part of its setup shows here.
  */
 @Mod("loader_mixer_proto")
 public final class ProtoMod {
-    public ProtoMod(IEventBus bus) {
+    /** Called when NeoForge has finished loading mods. Later than its last event, in which mods still tidy up. */
+    public static void loaded() {
         String file = System.getProperty("loader_mixer.dump");
-        if (file != null) bus.addListener(FMLLoadCompleteEvent.class, e -> e.enqueueWork(() -> dump(Path.of(file))));
+        if (file != null) dump(Path.of(file));
     }
 
     private static void dump(Path file) {
@@ -42,10 +45,18 @@ public final class ProtoMod {
             registry.keySet().stream().map(ResourceLocation::toString).sorted().forEach(id -> lines.add(name + " / " + id));
         });
         int entries = lines.size() - registries.size();
+        // The numbers that entries have in worlds and on the network. They follow the order of registration.
+        registries.forEach((name, registry) -> numbers(name, registry, lines));
+        for (Block block : BuiltInRegistries.BLOCK) { // it remembers its item, or that it had none when it was first asked
+            lines.add("block item " + BuiltInRegistries.BLOCK.getKey(block) + " " + BuiltInRegistries.ITEM.getKey(block.asItem()));
+        }
         listeners("game", NeoForge.EVENT_BUS, lines);
         ModList.get().forEachModContainer((id, mod) -> {
             if (mod.getEventBus() != null) listeners(id, mod.getEventBus(), lines);
         });
+        NetworkRegistryAccess.loader_mixer$payloads().forEach((protocol, payloads) -> payloads.values().stream()
+                .map(p -> "payload " + protocol + " " + p.id() + " " + p.version() + " " + p.flow().map(Object::toString).orElse("both") + " optional=" + p.optional())
+                .sorted().forEach(lines::add));
         if (FMLEnvironment.dist.isClient()) ClientSide.describe(lines);
         try {
             Files.write(file, lines);
@@ -53,6 +64,10 @@ public final class ProtoMod {
             Turns.LOG.error("[loader-mixer] cannot write {}", file, e);
         }
         Turns.LOG.info("[loader-mixer] load complete: {} registries, {} entries", registries.size(), entries);
+    }
+
+    private static <T> void numbers(String name, Registry<T> registry, List<String> lines) {
+        for (T value : registry) lines.add("number " + name + " " + registry.getId(value) + " " + registry.getKey(value));
     }
 
     /** The listeners on an event bus, sorted, since mods are constructed in parallel. */

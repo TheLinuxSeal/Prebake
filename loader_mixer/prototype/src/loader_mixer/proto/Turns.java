@@ -20,6 +20,7 @@ import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.ModWorkManager;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.fml.loading.LoadingModList;
+import net.neoforged.neoforge.common.util.LogicalSidedProvider;
 import net.neoforged.neoforge.registries.DataPackRegistryEvent;
 import net.neoforged.neoforge.registries.NewRegistryEvent;
 import net.neoforged.neoforge.server.LanguageHook;
@@ -49,7 +50,7 @@ public final class Turns {
     public static void beforeFabric() {
         issuesSeen = LoadingModList.get().getModLoadingIssues().size();
         if (OFF) return;
-        Runnable tick = FMLEnvironment.dist.isClient() ? ClientSide.begin() : () -> {};
+        Runnable tick = FMLEnvironment.dist.isClient() ? ClientSide.begin() : beginServer();
         long start = System.nanoTime();
         try {
             LanguageHook.loadBuiltinLanguages();
@@ -65,6 +66,14 @@ public final class Turns {
             LOG.error("[loader-mixer] NeoForge mods failed before Fabric's start", e);
             failure = e;
         }
+    }
+
+    /** What {@code ServerModLoader.load} sets up before it constructs mods. */
+    private static Runnable beginServer() {
+        LogicalSidedProvider.setServer(() -> {
+            throw new IllegalStateException("Unable to access server yet");
+        });
+        return () -> {};
     }
 
     /** Called by Connector after Fabric's entrypoints, whether or not they failed. */
@@ -112,6 +121,7 @@ public final class Turns {
      */
     private static void addRegistries() {
         Set<ResourceLocation> before = Set.copyOf(BuiltInRegistries.REGISTRY.keySet());
+        RegistryManagerAccess.loader_mixer$setVanillaRegistryKeys(before); // for the order of registration
         NewRegistryEvent event = NewRegistryEventAccess.loader_mixer$create();
         ModLoader.postEventWrapContainerInModOrder(event);
         ((NewRegistryEventAccess) event).loader_mixer$fill();

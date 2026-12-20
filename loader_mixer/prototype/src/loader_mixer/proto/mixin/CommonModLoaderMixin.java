@@ -4,11 +4,14 @@ import java.util.concurrent.Executor;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import loader_mixer.proto.ProtoMod;
 import loader_mixer.proto.Turns;
 import net.neoforged.fml.ModLoadingException;
 import net.neoforged.neoforge.internal.CommonModLoader;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** NeoForge's own start: its first two steps may be done already. */
 @Mixin(value = CommonModLoader.class, remap = false)
@@ -31,5 +34,10 @@ abstract class CommonModLoaderMixin {
     @WrapOperation(method = "lambda$begin$0", at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/registries/RegistryManager;postNewRegistryEvent()V"))
     private static void loader_mixer$registries(Operation<Void> original) {
         if (!Turns.finishRegistries()) original.call();
+    }
+
+    @Inject(method = "finish", at = @At("TAIL"))
+    private static void loader_mixer$loaded(Executor sync, Executor parallel, CallbackInfo ci) {
+        ProtoMod.loaded();
     }
 }
