@@ -24,6 +24,31 @@ on demand: vanillabackport, 160 entries, for betterend wanted minecraft:entity_t
 | `-Dloader_mixer.off=true` | Today's order, for comparison |
 | `-Dloader_mixer.dump=<file>` | Writes what is registered to a file, to compare two launches. Leave out the `number` lines: they change at every launch |
 
+### Mods installed for both loaders
+
+At the first start, the prototype writes `config/loader_mixer.toml`, which says which build to use:
+
+```toml
+[prefer]
+default = "neoforge"
+# exceptions, by mod ID:
+cloth_config = "fabric"
+```
+
+`-Dloader_mixer.prefer=...` and `-Dloader_mixer.prefer.<mod ID>=...` override the file. The log says what is used:
+
+```
+cloth_config: uses the Fabric build (cloth-config-fabric.jar), leaves out the NeoForge build (cloth-config-neoforge.jar)
+```
+
+- It also works when the NeoForge build is inside another mod's jar.
+- With the default, NeoForge no longer stops at a screen saying that the Fabric jar "cannot be loaded".
+- Fabric API is never replaced: Connector needs its own build of it.
+- A jar for both loaders always runs as a NeoForge mod. A NeoForge jar with several mods is only left out if all of them
+  have a Fabric build.
+- A wrong value stops the game with a message, because the wrong build can remove content from worlds.
+- **Many Fabric builds can't load under Connector** ([list](../README.md#duplicate-mods)).
+
 `lookup-test/` is a small Fabric mod that asks for other mods' blocks and items while it starts, for example with
 `-Dlookup_test.ids=item/create:wrench,block/create:shaft`. `-Dlookup_test.fail=true` makes it fail.
 
@@ -34,6 +59,9 @@ on demand: vanillabackport, 160 entries, for betterend wanted minecraft:entity_t
 | `Turns` | The order: what moves in front of Fabric's mods, and what stays in NeoForge's own start |
 | `OnDemand` | Registers a mod and the mods it requires when its content is needed, and writes the log |
 | `ProtoMod` | Writes the dump |
+| `choice/Setting`, `choice/Jar`, `choice/Choice` | The setting, the mods in the `mods` folder, and what to leave out |
+| `choice/ChoiceLocator` | Runs before NeoForge looks for mods, and takes the jars that are left out |
+| `choice/PlaceholderReader` | Leaves out NeoForge mods inside other jars, with Connector's own mark for such mods |
 | `mixin/ConnectorLoaderMixin` | Calls `Turns` before and after Connector starts Fabric's mods |
 | `mixin/CommonModLoaderMixin`, `GameDataMixin` | Let NeoForge's own start skip what is done |
 | `mixin/MappedRegistryMixin`, `DeferredHolderMixin` | Notice lookups of content that isn't registered |
@@ -52,6 +80,9 @@ NeoForge 21.1.268, Connector 2.0.0-beta.17, Java 21, on a headless machine. "Off
 | Christmas Delight, Corn Delight, Ocean's Delight (Fabric) with Farmer's Delight | Fail: its effects aren't registered yet | Load a world |
 | This Rocks! (Fabric) with MidnightLib | Fails: NeoForge's mod list doesn't exist yet | Loads a world |
 | Spanish Delight (Fabric) with Farmer's Delight | Fails, as above | Starts, but can't load a world: it uses a tag that only the Fabric edition of Farmer's Delight has |
+
+They load, but not everything in them works: Corn Delight stops the game when corn grows, because NeoForge changed the
+method for it. The [bake report](../README.md#the-bake-report) found that.
 
 Corn Delight and Ocean's Delight also need their version check turned off, because the two editions of Farmer's Delight
 count versions differently.
@@ -91,6 +122,9 @@ tried again on their own, and failed in both orders.
   server. Now a mod registers completely, with the mods it requires ([why](../README.md#on-demand-registration)).
 - Create, Railways, ComputerCraft and Create Deco registered 5,267 entries on demand in 1 s, and the result is the same
   as without. They register these entries at every launch, so this only moves the work.
+- **The choice between builds** was tried with the Create pack (Cloth Config, KumaAPI and CodecUI from Fabric, the last
+  two in place of copies inside Balm and Moonlight), with a world, and with CodecUI on the dedicated server. The same is
+  registered as before. Looking through 103 jars takes about 0.2 to 0.3 s.
 - The start takes as long as before (about 41 s for the Create pack). This is about correctness, not speed.
 - BetterEnd with Vanilla Backport also starts when baked by Prebake (tested with the first version).
 

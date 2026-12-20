@@ -61,6 +61,9 @@ final class Fingerprint {
             // FML's own settings, which include dependency overrides. FML saves the file at every start, so its
             // content counts and not its time.
             lines.add(contentLine("file", in.gameDir().resolve("config").resolve("fml.toml")));
+            // Which build the loader mixer prototype uses of a mod that is there for both loaders.
+            Path loaderMixer = in.gameDir().resolve("config").resolve("loader_mixer.toml");
+            if (Files.exists(loaderMixer)) lines.add(contentLine("file", loaderMixer));
             return String.join("\n", lines) + "\n";
         }
 

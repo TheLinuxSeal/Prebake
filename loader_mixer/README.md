@@ -211,7 +211,8 @@ At bake time:
    resources, startup steps.
 2. Let Connector adapt the Fabric mods.
 3. Apply all mixins and transformations, as Prebake does now.
-4. Check the result and write a report: mixins that failed, missing classes, duplicates.
+4. Check the result and write a report: mixins that failed, missing classes, duplicates. Prebake does this now, see
+   [below](#the-bake-report).
 
 At launch, a small runtime loads the baked classes, answers `ModList` for NeoForge mods and `FabricLoader` for Fabric
 mods, and runs the startup steps.
@@ -219,6 +220,25 @@ mods, and runs the startup steps.
 **Where Prebake is now:** on Fabric, its launcher already replaces Knot. On NeoForge, only the class transformations are
 taken over, and NeoForge's loader still finds and reads the mods at every launch. In one baked launch of the pack with
 eight Fabric mods, that took about 7 s before Minecraft started (measured, one run). That is the time to win.
+
+### The bake report
+
+Prebake's NeoForge bake writes it ([what it has](../README.md#neoforge-experimental)). To check it, 31 mods that had to
+be left out of the two Fabric test packs were each baked with their pack. For 29, the report names the cause:
+
+| Cause | Mods |
+|---|---|
+| Mixins that fail | 10 |
+| Needs another version of a mod, or one that isn't there | 8 |
+| Uses classes or methods that the NeoForge edition of a mod doesn't have | 8 |
+| Connector can't convert the jar | 3 |
+| Not in the report | 2: one fails because of the startup order, one because of an annotation in its test code |
+
+It also found problems in mods that load without any error. The worst: **Corn Delight stops the game when corn grows**,
+because NeoForge changed `CropBlock.getGrowthSpeed`. Applied Create and Aether's Delight, both for NeoForge, call
+methods that Create and Farmer's Delight no longer have (read in the code, not tried in the game).
+
+No mixin that takes its class with it fails in the 95 Fabric-only mods that load.
 
 ### Fabric mixins on NeoForge's Minecraft
 
@@ -279,11 +299,24 @@ build for the base loader:
 ```toml
 # config/loader_mixer.toml
 [prefer]
-default  = "neoforge"
-geckolib = "fabric"
+default      = "neoforge"
+cloth_config = "fabric"
 ```
 
-`-Dloader_mixer.prefer=fabric` and `-Dloader_mixer.prefer.geckolib=fabric` override the file. A change needs a new bake.
+`-Dloader_mixer.prefer=fabric` and `-Dloader_mixer.prefer.cloth_config=fabric` override the file. A change needs a new
+bake, which Prebake notices by itself. **The [prototype](prototype/README.md#mods-installed-for-both-loaders) has this
+setting.** Connector alone always takes the NeoForge build.
+
+**The Fabric build often can't load yet.** It was written for the original Minecraft, so it has the same problem as any
+Fabric mod with mixins (measured with Connector 2.0.0-beta.17):
+
+| Library | Fabric build under Connector |
+|---|---|
+| Cloth Config, CodecUI, KumaAPI | Work |
+| GeckoLib, Balm, Architectury, Farmer's Delight | A mixin doesn't fit |
+| Moonlight | Connector can't convert it |
+
+So `neoforge` is the right default, and the choice mostly helps with mods that have few mixins.
 
 Classes in five libraries for 1.21.1 (measured):
 
@@ -295,14 +328,15 @@ Classes in five libraries for 1.21.1 (measured):
 | Architectury 13.0.12 | 286 | 128 |
 | Balm 21.0.68 | 453 | 142 |
 
-Most of the Fabric-only classes are internal, but not all: `GeckoLibEventsFabric` is for mods to use. So the bake:
-1. finds duplicates by mod ID, treating `-` and `_` as the same (`cloth_config` and `cloth-config`);
-2. takes the player's choice, or the base loader's build;
-3. checks that its version suits every mod that needs it;
-4. warns when a mod uses a class that only the other build has.
+Most of the Fabric-only classes are internal, but not all: `GeckoLibEventsFabric` is for mods to use. So:
+1. The loader finds duplicates by mod ID, treating `-` and `_` as the same (`cloth_config` and `cloth-config`), also in
+   jars inside other jars.
+2. It takes the player's choice, or the base loader's build.
+3. NeoForge and Connector check that its version suits every mod that needs it.
+4. The bake report lists the duplicates, and warns when a mod uses a class that only the other build has.
 
 For mods with blocks or items, changing the choice can remove content from existing worlds. The loader has to warn
-first.
+first. The prototype only says so in the config file.
 
 ## Bridges between the APIs
 
@@ -361,7 +395,7 @@ Each step leaves a working game, and the early ones decide whether the later one
 | 1 | **Done.** Reproduce the BetterEnd and Vanilla Backport crash on 1.21.1 | It fails as in the issue |
 | 2 | **Done.** New startup order and on-demand registration, as bake-time changes | That crash is gone, and the 103-jar test client starts with the same registry contents and no new errors |
 | 3 | **Done.** Log every on-demand registration | We know how often real packs need it. Result: rarely, see [below](#how-often-it-matters) |
-| 4 | Bake report: failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
+| 4 | **Done.** [Bake report](#the-bake-report): failed mixins, duplicates, missing classes | We know how many Fabric mixins fail in popular mods |
 | 5 | Replace NeoForge's loader at launch | Most of the 7 s is gone |
 | 6 | Checkpoint with Fabric mods, then `@Needs` and the checkpoint hooks | It works with one or two real mods |
 | 7 | 26.x | The core is unchanged |

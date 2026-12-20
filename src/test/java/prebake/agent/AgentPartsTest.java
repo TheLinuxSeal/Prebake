@@ -148,6 +148,12 @@ class AgentPartsTest {
         Files.setLastModifiedTime(fmlConfig, FileTime.fromMillis(1_000_000));
         assertEquals(withConfig, Fingerprint.compute(in));
 
+        Path choice = Files.writeString(dir.resolve("config/loader_mixer.toml"), "prefer.default = \"neoforge\"");
+        String withChoice = Fingerprint.compute(in);
+        Files.writeString(choice, "prefer.default = \"fabric\"");
+        assertEquals("loader_mixer.toml changed", Fingerprint.describeChange(withChoice, Fingerprint.compute(in)));
+        Files.delete(choice);
+
         properties.put("--fml.neoForgeVersion", "21.1.269");
         assertEquals("the option --fml.neoForgeVersion changed",
                 Fingerprint.describeChange(withConfig, Fingerprint.compute(neoForgeInputs(agentJar, properties, gameJars, loader))));

@@ -50,7 +50,7 @@ record LaunchInputs(Loader loader, String side, Path agentJar, Path javaCommand,
                     Path workDir, Path gameDir, Path modsDir, List<String> classPath, List<String> libraries,
                     SortedMap<String, String> properties, String mainClass, List<String> jvmArgs, List<String> gameArgs) {
     /** NeoForge's system properties and arguments that change what it loads. */
-    private static final List<String> NEOFORGE_PROPERTY_PREFIXES = List.of("fml.", "mixin.", "neoforge.", "forge.");
+    private static final List<String> NEOFORGE_PROPERTY_PREFIXES = List.of("fml.", "mixin.", "neoforge.", "forge.", "loader_mixer.prefer");
     private static final List<String> NEOFORGE_PROPERTIES = List.of("libraryDirectory", "ignoreList", "mergeModules");
 
     LaunchInputs {

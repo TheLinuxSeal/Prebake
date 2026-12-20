@@ -1,0 +1,10 @@
+{
+  "jars": [
+    {
+      "identifier": {"group": "loader_mixer", "artifact": "proto"},
+      "version": {"range": "[0.0.1,)", "artifactVersion": "0.0.1"},
+      "path": "META-INF/jarjar/loader-mixer-mod.jar",
+      "isObfuscated": false
+    }
+  ]
+}

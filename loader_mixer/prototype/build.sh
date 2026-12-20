@@ -14,7 +14,11 @@ patched=$(ls "$dir"/libraries/net/neoforged/neoforge/*/neoforge-*-client.jar) # 
 cp=$patched:$connector:$(ls "$work"/connector/*.jar):$(find "$dir/libraries" -name '*.jar' ! -name '*installer*' | tr '\n' ':')
 mixinextras=$(unzip -Z1 "$(ls "$dir"/libraries/net/neoforged/neoforge/*/neoforge-*-universal.jar)" | grep -m1 'mixinextras.*jar$' || true)
 [ -n "$mixinextras" ] && unzip -qj "$(ls "$dir"/libraries/net/neoforged/neoforge/*/neoforge-*-universal.jar)" "$mixinextras" -d "$work/extras" && cp=$cp:$(ls "$work"/extras/*.jar)
-mkdir "$work/classes"; cp -r "$here/resources/." "$work/classes/"
-find "$here/src" -name '*.java' -print0 | xargs -0 "${bin}javac" --release 21 -proc:none -nowarn -Xlint:none -cp "$cp" -d "$work/classes"
-(cd "$work/classes" && "${bin}jar" cf "$work/out.jar" .)
+# The choice between builds runs before any mod is loaded. NeoForge loads such a jar apart, so the mod itself is inside.
+mkdir "$work/mod" "$work/choice"; cp -r "$here/resources/." "$work/mod/"; cp -r "$here/choice-resources/." "$work/choice/"
+compile() { find "$here/src/loader_mixer/$1" -name '*.java' -print0 | xargs -0 "${bin}javac" --release 21 -proc:none -nowarn -Xlint:none -cp "$cp" -d "$work/$2"; }
+compile proto mod; compile choice choice
+(cd "$work/mod" && "${bin}jar" cf "$work/choice/META-INF/jarjar/loader-mixer-mod.jar" .)
+printf 'Automatic-Module-Name: loader_mixer.choice\n' > "$work/manifest"
+(cd "$work/choice" && "${bin}jar" cfm "$work/out.jar" "$work/manifest" .)
 mv "$work/out.jar" "$out"; echo "built $out"
