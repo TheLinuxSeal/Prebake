@@ -101,6 +101,7 @@ final class NeoForgeBake {
         try {
             // The JVM's class data archive of the old bake: it would hold classes this bake may change.
             for (String file : BakeFiles.cacheFiles(side)) BakeFiles.deleteIfExists(dir.resolve(file));
+            ModSearch.deleteList(new NeoForgeBakeFiles(dir, side));
             NeoForgeBake bake = new NeoForgeBake(layer, instrumentation);
             bake.bakeAll();
             bake.collectGeneratedClasses();
@@ -110,6 +111,8 @@ final class NeoForgeBake {
             ModReport modReport = bake.modReport();
             long millis = (System.nanoTime() - start) / 1_000_000;
             bake.write(new NeoForgeBakeFiles(dir, side), configs, modReport, millis);
+            // FML stops with an error screen if a mod has a problem, and then has to find it again.
+            if (bake.mods.problems().stream().noneMatch(LoadedMods.Problem::error)) ModSearch.write();
 
             Log.info(String.format("baked %,d classes in %.1f s: %,d changed, %,d generated, %,d refused, %,d failed (report: %s)",
                     bake.universe.size(), millis / 1000.0, bake.overlay.size() - bake.generated.size() - bake.definedDuringBake.size(),
@@ -343,8 +346,7 @@ final class NeoForgeBake {
         }
     }
 
-    /** What does not fit together in this set of mods. */
-    /** Null if there is a problem with the report itself, which is no reason to fail the bake. */
+    /** What does not fit together in this set of mods. Null if the report itself fails, which is no reason to fail the bake. */
     private ModReport modReport() {
         try {
             ModReport report = new ModReport(mods, universe, jars.join(), MixinProblems.all(), mixinErrors);

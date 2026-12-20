@@ -41,6 +41,7 @@ public final class Hooks {
         Hooks.bakeDir = bakeDir;
         Hooks.side = side;
         Hooks.instrumentation = instrumentation;
+        if (mode != null) ModSearch.setUp(bakeDir, side, mode == Mode.BAKE);
     }
 
     /** For reflection on a class in a module layer. Not needed, and not possible, outside of a launch. */
@@ -76,6 +77,7 @@ public final class Hooks {
      */
     public static BiFunction<Object, Object[], byte[]> classBytes() {
         if (mode != Mode.BAKED) return null;
+        NeoForgePatcher.foundMods();
 
         try {
             BakedClasses baked = BakedClasses.open(bakeDir, side);

@@ -351,7 +351,7 @@ final class NeoForgePatches {
     }
 
     /** Pushes {@code Class.forName(owner, true, systemLoader).getMethod(name, parameterTypes)}. */
-    private static void loadMethod(MethodVisitor visitor, String owner, String name, Type... parameterTypes) {
+    static void loadMethod(MethodVisitor visitor, String owner, String name, Type... parameterTypes) {
         visitor.visitLdcInsn(owner);
         pushInt(visitor, 1);
         visitor.visitMethodInsn(Opcodes.INVOKESTATIC, "java/lang/ClassLoader", "getSystemClassLoader", "()Ljava/lang/ClassLoader;", false);
@@ -372,7 +372,7 @@ final class NeoForgePatches {
                 "(Ljava/lang/String;[Ljava/lang/Class;)Ljava/lang/reflect/Method;", false);
     }
 
-    private static void pushInt(MethodVisitor visitor, int value) {
+    static void pushInt(MethodVisitor visitor, int value) {
         visitor.visitInsn(Opcodes.ICONST_0 + value); // only 0..5 here
     }
 }

@@ -170,11 +170,18 @@ Applied Create 1.1.8 (NeoForge, appliedcreate-1.21.1-1.1.8.jar)
 
 The report can't see everything: code that a mod only reaches by name, or that runs in the wrong order.
 
+**List of mods.** A bake also writes `client-mods.json` or `server-mods.json`: every mod with its loader, its file and
+the classes that start it. NeoForge normally reads all jars that are inside mods at every launch, to choose a version of
+each. A baked launch takes that choice from the list, and opens copies that the bake unpacked. For a pack with 103 jars,
+Minecraft then starts after 4.3 s instead of 6.1 s (median of five), and the copies take 134 MB. The list is only used if
+the mods folder hasn't changed. `-Dprebake.modList=false` turns it off.
+
 How it differs from Fabric: the baked game is NeoForge's own launch. The bake runs every game, NeoForge and mod
 class through ModLauncher's real transformers (Mixin, access transformers, coremods, removal of other-side code)
 just before NeoForge would start Minecraft. In a baked launch the agent patches ModLauncher's class loader to take
-each class from the bake instead, and repeats the setup calls of Mixin config plugins. Mod discovery, module layers
-and the rest of FML run as usual, so the bake saves the transformation work but not the loader's own startup.
+each class from the bake instead, and repeats the setup calls of Mixin config plugins. Module layers
+and the rest of FML run as usual, so the bake saves the transformation work and the search for jars inside mods, but not
+the rest of the loader's startup.
 Classes NeoForge refuses to load (mixin classes, other-side classes, classes whose mixins cannot apply) are refused
 the same way. The agent takes over in BootstrapLauncher's main method, which every NeoForge launch goes through
 whatever the launcher's own main class. Prism Launcher starts NeoForge through ForgeWrapper, which applies NeoForge's
