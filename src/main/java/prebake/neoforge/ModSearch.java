@@ -63,6 +63,7 @@ public final class ModSearch {
      * @return where to put it instead, or null if that is done
      */
     public static Object scan(Object[] call) {
+        Hooks.beforeGameLayer();
         Object pipeline = call[2];
         ModSearch search = current;
         if (search == null) return pipeline;
