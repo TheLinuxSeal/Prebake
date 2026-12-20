@@ -15,16 +15,19 @@ import net.neoforged.neoforgespi.locating.ModFileDiscoveryAttributes;
 
 /** A stand-in with the parts that Prebake uses, for {@code prebake.neoforge.ModSearchTest}. */
 public class JarInJarDependencyLocator {
-    /** Takes every jar in {@code inner}, and the jars in those. */
+    /** Takes every jar in {@code inner}, and the jars in those. Of {@code old-} ones, there is a newer version somewhere. */
     public void scanMods(List<IModFile> mods, IDiscoveryPipeline pipeline) {
         FMLPaths.nestedSearches++;
+        lookInside(mods, pipeline);
+    }
 
+    private void lookInside(List<IModFile> mods, IDiscoveryPipeline pipeline) {
         for (IModFile mod : mods) {
             try (Stream<Path> jars = Files.list(mod.findResource("inner"))) {
                 for (Path jar : jars.sorted().toList()) {
                     IModFile file = loadModFileFrom(mod, Path.of("inner", jar.getFileName().toString()), pipeline).orElseThrow();
-                    scanMods(List.of(file), pipeline);
-                    pipeline.addModFile(file);
+                    lookInside(List.of(file), pipeline);
+                    if (!jar.getFileName().toString().startsWith("old-")) pipeline.addModFile(file);
                 }
             } catch (java.nio.file.NoSuchFileException e) {
                 continue; // nothing inside

@@ -87,6 +87,21 @@ class ModSearchTest {
         assertEquals(0, FMLPaths.nestedSearches + FMLPaths.fabricSearches);
     }
 
+    /** A library can come from a mod inside of another one that is there in a newer version, so that it is not loaded itself. */
+    @Test
+    void aLibraryOfAModThatIsNotTakenBelongsToTheOneAround() throws Exception {
+        Files.writeString(game.resolve("opened/a.jar/inner/old-mod.jar"), "a mod");
+        Files.createDirectories(game.resolve("opened/old-mod.jar/inner"));
+        Files.writeString(game.resolve("opened/old-mod.jar/inner/deep.jar"), "a library");
+        assertTrue(launch(Hooks.Mode.BAKE).contains("deep.jar in old-mod.jar"));
+        ModSearch.write();
+
+        FMLPaths.nestedSearches = 0;
+        List<String> found = launch(Hooks.Mode.BAKED);
+        assertTrue(found.contains("deep.jar in a.jar"), found.toString());
+        assertEquals(0, FMLPaths.nestedSearches);
+    }
+
     @Test
     void looksForModsItselfWhenTheListDoesNotFit() throws Exception {
         List<String> found = launch(Hooks.Mode.BAKE);
@@ -239,6 +254,7 @@ class ModSearchTest {
         @Override
         public IModFile readModFile(JarContents contents, ModFileDiscoveryAttributes attributes) {
             if (!Files.exists(contents.getPrimaryPath())) throw new IllegalStateException("no " + contents.getPrimaryPath());
+            if (attributes.parent() == null) throw new IllegalStateException("No mod reader felt responsible"); // as FML for a library
             return new Jar(contents.getPrimaryPath(), attributes.parent());
         }
 
